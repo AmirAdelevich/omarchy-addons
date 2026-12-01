@@ -27,4 +27,16 @@ Icon=utilities-terminal
 Terminal=false
 StartupNotify=false
 DESKTOP
-echo 'Майнер установлен. Запусти «Запустить майнер» из меню приложений.'
+cat > "$apps_dir/kryptex-miner-stop.desktop" <<DESKTOP
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Остановить майнер
+Comment=Остановить SRBMiner для Kryptex
+Exec=/usr/bin/bash "$miner_dir/open-stop-console.sh"
+Path=$miner_dir
+Icon=process-stop
+Terminal=false
+StartupNotify=false
+DESKTOP
+echo 'Майнер установлен. В меню доступны «Запустить майнер» и «Остановить майнер».'
