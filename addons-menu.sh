@@ -58,6 +58,7 @@ item "Профиль вентиляторов MSI Katana" "hardware:fans"
 item "Микроскоп H1600: просмотр, запись, фото, настройки" "hardware:microscope"
 item "Принтер HP Smart Tank 580: печать и сканирование" "hardware:printer"
 item "Принтер: очередь, задания, чернила, сканер" "hardware:printer-status"
+item "Принтер: открыть веб-интерфейс" "hardware:printer-web"
 
 # 5. РАБОЧИЙ СТОЛ
 section "РАБОЧИЙ СТОЛ"
@@ -79,6 +80,7 @@ run() {
     hardware:microscope) bash "$repo/install-all.sh" microscope ;;
     hardware:printer) bash "$repo/printer/install.sh" ;;
     hardware:printer-status) bash "$repo/printer/status.sh" ;;
+    hardware:printer-web) bash "$repo/printer/web.sh" ;;
     desktop:snapshot) bash "$repo/restore-desktop.sh" --packages --keep-addons-widget --keep-input-and-gaps ;;
     *)
       printf 'Неизвестное действие: %s\n' "$1" >&2

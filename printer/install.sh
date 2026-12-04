@@ -207,4 +207,5 @@ cat <<EOF
 Сканирование: Simple Scan в меню приложений или
   scanimage --format=pdf --resolution 300 -o scan.pdf
 Состояние и чернила: bash "$repo_dir/status.sh"
+Веб-интерфейс принтера: bash "$repo_dir/web.sh"
 EOF

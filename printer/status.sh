@@ -50,6 +50,14 @@ if [[ -z $uri ]]; then
 fi
 
 printf 'Адрес: %s\n' "$uri"
+web_rest=${uri#*://}
+web_hostport=${web_rest%%/*}
+if [[ $web_hostport == \[* ]]; then
+  web_host=${web_hostport%%]*}]
+else
+  web_host=${web_hostport%:*}
+fi
+printf 'Веб-интерфейс: http://%s/\n' "$web_host"
 LC_ALL=C lpstat -p "$queue" 2>/dev/null | sed 's/^/  /'
 
 jobs=$(LC_ALL=C lpstat -o "$queue" 2>/dev/null || true)
@@ -104,6 +112,7 @@ fi
 cat <<'EOF'
 
 Печать: Ctrl+P в приложении, lp <файл>, веб-интерфейс http://localhost:631
+Веб-интерфейс принтера: bash printer/web.sh (CUPS: --cups)
 Сканирование: Simple Scan в меню приложений или
   scanimage --format=pdf --resolution 300 -o scan.pdf
 EOF
