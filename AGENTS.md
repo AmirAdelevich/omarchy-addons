@@ -80,7 +80,7 @@
 ```bash
 bash -n addons-menu.sh install-all.sh install-plugin.sh \
         install-mouse.sh install-no-gaps.sh install-sound-boost.sh \
-        restore-desktop.sh install-miner.sh miner/*.sh printer/*.sh
+        restore-desktop.sh install-miner.sh miner/*.sh printer/*.sh install-hex.sh
 bash addons-menu.sh --list
 bash addons-menu.sh --run 99     # должен вернуть код 2 и объяснить ошибку
 ```
@@ -118,6 +118,18 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
   `addons-menu.sh --list`. Реальный запуск проверяй только когда это входит
   в задачу, затем сообщай применённые настройки и результат.
 
+## Диктовка Hex
+
+- Пункт 111 вызывает `install-hex.sh`: ставит `hex-bin` из репозитория
+  Omarchy, скачивает русскую модель GigaAM v3 (~274 МБ), включает
+  `hex.service` и назначает Hex бэкендом `omarchy dictation`.
+- `omarchy install dictation hex` не вызывается намеренно: по языку системы
+  он может скачать английскую модель (~731 МБ) вдобавок к русской.
+- Модель ставится при погашенном Hex, чтобы `hex model install` скачал её
+  синхронно с прогрессом и выбрал до первого запуска.
+- Модели и настройки Hex остаются в `~/.local/share/hex`; `--remove` удаляет
+  только пакет и бэкенд, как `omarchy remove dictation hex`.
+
 ## Версии и релиз
 
 - `manifest.json` — версия аддона. Меняется при любом видимом для
@@ -144,6 +156,7 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
 | `printer/install.sh` | Печать и сканирование без драйверов HP: CUPS, `everywhere`, `sane-airscan` |
 | `printer/status.sh` | Состояние принтера: очередь, задания, чернила, сканеры |
 | `printer/web.sh` | Веб-интерфейс принтера или CUPS в браузере |
+| `install-hex.sh` | Hex: диктовка с русской моделью GigaAM v3 |
 | `restore-desktop.sh` | Снимок рабочего стола, профиль вентиляторов |
 | `desktop/` | Снимок конфигов, плагинов и закреплённые ревизии |
 | `manifest.json` | Манифест плагина и версия |

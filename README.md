@@ -22,6 +22,7 @@ omarchy plugin add https://github.com/AmirAdelevich/omarchy-addons.git --enable
 18. КриптоПро CSP, CAdES и JaCarta.
 19. Hiddify.
 110. Майнер Kryptex (SRBMiner).
+111. Hex — локальная диктовка на русском (GigaAM v3).
 
 **2. Плагины**
 
@@ -200,7 +201,7 @@ cd ~/omarchy-addons && git pull --ff-only && bash install-all.sh
 
 Установщик добавляет в меню веб-приложения Google Фото, Google Диск и Google Сообщения. В Google нужно войти вручную, а для Сообщений потребуется привязать телефон. Для документов скрипт устанавливает LibreOffice (если ещё нет Fresh или Still) и Papers для просмотра PDF.
 
-Скрипт также ставит микроскоп H1600 и настраивает печать и сканирование: если Smart Tank 580 виден в сети, появляется очередь CUPS, иначе остаются только пакеты, а принтер можно настроить позже пунктом **43**.
+Скрипт также ставит микроскоп H1600 и настраивает печать и сканирование: если Smart Tank 580 виден в сети, появляется очередь CUPS, иначе остаются только пакеты, а принтер можно настроить позже пунктом **43**. Ещё он ставит Hex с русской моделью GigaAM v3 и назначает его диктовкой Omarchy (пункт **111**).
 
 Архив релиза также содержит исходные пакеты для пересборки и файл `INSTALL.md` с диагностикой считывателя и проверкой лицензии КриптоПро.
 
@@ -284,6 +285,36 @@ bash install-sound-boost.sh --remove
 ```
 
 Файлы аддона: `~/.config/pipewire/loudness-boost.conf`, `~/.config/pipewire/loudness-boost.conf.d/90-boost.conf` и служба `~/.config/systemd/user/loudness-boost.service`.
+
+## Hex: диктовка на русском
+
+Hex — локальная диктовка: удерживаешь клавишу, говоришь, и текст появляется
+там, где стоит курсор. Распознавание идёт на ноутбуке, аудио никуда не
+уходит. Аддон ставит `hex-bin` из репозитория Omarchy, скачивает русскую
+модель **GigaAM v3** (~274 МБ), включает `hex.service` и назначает Hex
+бэкендом `omarchy dictation`. Установка — пункт **111** меню или:
+
+```bash
+bash install-hex.sh          # GigaAM v3, язык ru
+bash install-hex.sh --ui ru  # плюс русский интерфейс Hex
+bash install-hex.sh --model whisper_large_v3_turbo   # много языков, ~886 МБ
+bash install-hex.sh --dry-run
+bash install-hex.sh --remove
+```
+
+Модель скачивается и выбирается до первого запуска Hex, поэтому английская
+модель по умолчанию не тянется. Готово: удерживай **Alt+Space** и говори.
+Проверить состояние и модели:
+
+```bash
+hex status
+hex model list
+hex settings list | grep -i language
+```
+
+История, словарь, горячие клавиши и выбор модели — в окне Hex (`hex start`).
+Для английского вместе с русским поставь `whisper_large_v3_turbo` и укажи
+`--language ru`; GigaAM понимает только русский.
 
 ## Копирование и вставка
 
