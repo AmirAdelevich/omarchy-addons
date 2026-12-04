@@ -10,17 +10,46 @@ pin_file="$config_dir/printer-pin"
 usage() {
   cat <<'EOF'
 Использование:
+  bash printer/pin.sh info        справка: адрес принтера, пользователь, PIN
   bash printer/pin.sh set <PIN>   сохранить PIN принтера (только цифры)
   bash printer/pin.sh status      сказать, сохранён ли PIN, не показывая его
   bash printer/pin.sh show        вывести PIN (для ручного ввода в веб-интерфейсе)
   bash printer/pin.sh remove      удалить сохранённый PIN
 
 PIN — это 8 цифр с наклейки внутри принтера; в веб-интерфейсе HP он вводится
-вместе с именем пользователя admin.
+вместе с именем пользователя admin. Хранится PIN только локально, в
+~/.config/omarchy-addons/printer-pin с правами 600: репозиторий публичный.
 EOF
 }
 
 die() { printf '%s\n' "$*" >&2; exit 1; }
+
+# Справочная информация: как войти в веб-интерфейс принтера.
+info() {
+  local queue=HP-SmartTank-580 uri host pin
+  uri=$(LC_ALL=C lpstat -v "$queue" 2>/dev/null | sed -n 's/^device for .*: //p' || true)
+  host=
+  if [[ -n $uri ]]; then
+    host=${uri#*://}
+    host=${host%%/*}
+    host=${host%:*}
+  fi
+  printf 'Принтер: HP Smart Tank 580, очередь CUPS %s\n' "$queue"
+  if [[ -n $host ]]; then
+    printf 'Адрес веб-интерфейса: http://%s/\n' "$host"
+  else
+    printf 'Очередь CUPS не настроена: bash printer/install.sh\n'
+  fi
+  printf 'Вход: пользователь admin, пароль — PIN ниже\n'
+  if [[ -s $pin_file ]]; then
+    pin=$(tr -d '\n' < "$pin_file")
+    printf 'PIN: %s\n' "$pin"
+    printf 'Файл: %s (права 600, в git не попадает)\n' "$pin_file"
+  else
+    printf 'PIN: не сохранён — bash printer/pin.sh set <PIN>\n'
+  fi
+  printf 'Открыть страницу с автоматическим входом: bash printer/web.sh\n'
+}
 
 save() {
   local pin=${1:-}
@@ -47,6 +76,7 @@ case "${1:-}" in
     save "$2"
     ;;
   status|'') status ;;
+  info) info ;;
   show)
     [[ -s $pin_file ]] || die 'PIN не сохранён.'
     cat "$pin_file"

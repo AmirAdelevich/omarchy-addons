@@ -103,6 +103,7 @@ bash printer/web.sh --stop   # остановить локальный прок�
 репозиторий публичный, и секреты в него не попадают.
 
 ```bash
+bash printer/pin.sh info            # справка: адрес, admin, PIN (пункт 46)
 bash printer/pin.sh set 02769049   # сохранить свой PIN
 bash printer/pin.sh status         # сохранён ли, без показа цифр
 bash printer/pin.sh show           # вывести PIN для ручного ввода

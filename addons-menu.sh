@@ -61,6 +61,7 @@ item "Микроскоп H1600: просмотр, запись, фото, нас
 item "Принтер HP Smart Tank 580: печать и сканирование" "hardware:printer"
 item "Принтер: очередь, задания, чернила, сканер" "hardware:printer-status"
 item "Принтер: открыть веб-интерфейс" "hardware:printer-web"
+item "Принтер: PIN и адрес для входа" "hardware:printer-pin"
 
 # 5. РАБОЧИЙ СТОЛ
 section "РАБОЧИЙ СТОЛ"
@@ -85,6 +86,7 @@ run() {
     hardware:printer) bash "$repo/printer/install.sh" ;;
     hardware:printer-status) bash "$repo/printer/status.sh" ;;
     hardware:printer-web) bash "$repo/printer/web.sh" ;;
+    hardware:printer-pin) bash "$repo/printer/pin.sh" info ;;
     desktop:snapshot) bash "$repo/restore-desktop.sh" --packages --keep-addons-widget --keep-input-and-gaps ;;
     *)
       printf 'Неизвестное действие: %s\n' "$1" >&2
