@@ -52,6 +52,7 @@ item "Прокрутка колёсиком в Chrome" "setting:autoscroll"
 item "Chrome браузером по умолчанию" "setting:default-browser"
 item "TRIM: проверить и переключить" "setting:trim"
 item "Автозапуск Google Chrome и Hermes Agent" "setting:runtime-autostart"
+item "Клавиатура: раскладка на Left Alt + Left Shift" "setting:keyboard"
 
 # 4. ОБОРУДОВАНИЕ
 section "ОБОРУДОВАНИЕ"
@@ -78,6 +79,7 @@ run() {
     setting:default-browser) bash "$repo/install-all.sh" default-browser ;;
     setting:trim) bash "$repo/install-runtime-settings.sh" trim ;;
     setting:runtime-autostart) bash "$repo/install-runtime-settings.sh" autostart ;;
+    setting:keyboard) bash "$repo/install-keyboard.sh" ;;
     hardware:fans) bash "$repo/restore-desktop.sh" --fan-only ;;
     hardware:microscope) bash "$repo/install-all.sh" microscope ;;
     hardware:printer) bash "$repo/printer/install.sh" ;;

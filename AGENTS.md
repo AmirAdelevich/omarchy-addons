@@ -80,7 +80,7 @@
 ```bash
 bash -n addons-menu.sh install-all.sh install-plugin.sh \
         install-mouse.sh install-no-gaps.sh install-sound-boost.sh \
-        restore-desktop.sh install-miner.sh miner/*.sh printer/*.sh install-hex.sh
+        install-keyboard.sh restore-desktop.sh install-miner.sh miner/*.sh printer/*.sh install-hex.sh
 bash addons-menu.sh --list
 bash addons-menu.sh --run 99     # должен вернуть код 2 и объяснить ошибку
 ```
@@ -130,6 +130,21 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
 - Модели и настройки Hex остаются в `~/.local/share/hex`; `--remove` удаляет
   только пакет и бэкенд, как `omarchy remove dictation hex`.
 
+## Раскладка клавиатуры
+
+- Пункт 38 вызывает `install-keyboard.sh`: дописывает в
+  `~/.config/hypr/input.lua` строку
+  `hl.config({ input = { kb_options = "omarchy:shift_caps_compose,grp:lalt_lshift_toggle" } })`.
+- `kb_options` задаётся одной строкой целиком, потому что
+  `default/hypr/input.lua` собирает свой набор и добавляет `grp:alts_toggle`.
+  Отдельные опции не дописывать: `hl.config` не склеивает строки.
+- `kb_layout` не фиксируется: его по-прежнему вычисляют defaults из
+  `/etc/vconsole.conf` и `~/.config/omarchy/keyboard-layouts`, чтобы смена
+  раскладки через `omarchy setup keyboard` работала.
+- `--remove` убирает обе строки и возвращает Both Alts из Omarchy.
+- Известный побочный эффект — `ALT + SHIFT + TAB` тоже переключает
+  раскладку; это описано в README и не исправляется конфигом Hyprland.
+
 ## Версии и релиз
 
 - `manifest.json` — версия аддона. Меняется при любом видимом для
@@ -151,6 +166,7 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
 | `install-plugin.sh` | Плагины `fans` и `pulse` |
 | `install-sound-boost.sh` | Усиление звука с лимитером, `--gain`, `--remove` |
 | `install-mouse.sh` | Чувствительность мыши |
+| `install-keyboard.sh` | Переключение раскладки: Left Alt + Left Shift |
 | `install-no-gaps.sh` | NoGaps |
 | `microscope/install.sh` | Микроскоп H1600: просмотр, запись, фото, настройки |
 | `printer/install.sh` | Печать и сканирование без драйверов HP: CUPS, `everywhere`, `sane-airscan` |

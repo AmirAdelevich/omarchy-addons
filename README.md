@@ -38,6 +38,7 @@ omarchy plugin add https://github.com/AmirAdelevich/omarchy-addons.git --enable
 35. Google Chrome браузером по умолчанию.
 36. TRIM: проверить состояние и переключить асинхронное отбрасывание блоков Btrfs.
 37. Автозапуск Google Chrome в графической сессии и Hermes Agent через systemd пользователя.
+38. Клавиатура: раскладка переключается только Left Alt + Left Shift.
 
 **4. Оборудование**
 
@@ -68,6 +69,25 @@ bash install-runtime-settings.sh autostart on
 Пункт **36** показывает состояние TRIM: параметры Btrfs для `/`, системный таймер `fstrim.timer` и разрешение discard в параметрах LUKS. Режим `on` включает `discard=async` для Btrfs в `/etc/fstab`, применяет его сразу ко всем смонтированным Btrfs-разделам и отключает еженедельный таймер, чтобы не выполнять дублирующий TRIM. Режим `off` ставит `discard=none` и отключает таймер. Изменение `/etc/fstab`, перемонтирование и управление системным таймером требуют пароль `sudo`; перед правкой создаётся резервная копия `/etc/fstab`. Разрешение discard в настройке LUKS остаётся установленным, но при `discard=none` файловая система не отправляет discard-команды.
 
 Пункт **37** включает или выключает службы Chrome и Hermes Agent. Chrome запускается после старта графической сессии из обычного профиля; watchdog поднимает браузер снова после его завершения. Расширения и профиль Chrome скрипт не меняет. Hermes Agent запускается как пользовательская служба на порту `9119`; для доступа по LAN настрой в Hermes парольную авторизацию. Если Hermes Agent не установлен, его служба пропускается. Конфиги перед заменой сохраняются в резервную копию.
+
+### Раскладка клавиатуры
+
+Пункт **38** пишет в `~/.config/hypr/input.lua` одну строку с `kb_options`:
+
+```lua
+hl.config({ input = { kb_options = "omarchy:shift_caps_compose,grp:lalt_lshift_toggle" } })
+```
+
+Строка задаёт `kb_options` целиком и перекрывает `default/hypr/input.lua`, где Omarchy добавляет `grp:alts_toggle` (Both Alts). После этого раскладка переключается только **Left Alt + Left Shift**. `grp:shifts_toggle` из `/etc/vconsole.conf` (виден в `localectl status` как X11 Options) Hyprland не читает вообще — он берёт оттуда только `XKBLAYOUT` и `XKBVARIANT`, поэтому Both Shifts не работают ни до, ни после настройки. `terminate:ctrl_alt_bksp` и `grp_led:scroll` на переключение не влияют.
+
+Побочный эффект: сочетания `ALT + SHIFT + TAB` и `ALT + SHIFT + XF86AudioPlay` тоже переключают раскладку — Left Alt и Left Shift нажаты, а XKB меняет группу раньше, чем приходит третья клавиша.
+
+```bash
+bash install-keyboard.sh status     # раскладки, опции XKB, текущие клавиши
+bash install-keyboard.sh --remove   # убрать строку, вернуть Both Alts
+```
+
+Перед правкой файла создаётся резервная копия, после `hyprctl reload` проверяются `hyprctl configerrors`; при ошибке файл откатывается.
 
 Для установки пакетов и системных настроек может потребоваться пароль sudo.
 
