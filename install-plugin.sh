@@ -99,6 +99,10 @@ ensure_fan_deps() {
   if ! command -v dkms >/dev/null; then
     sudo pacman -S --needed --noconfirm dkms || failed=1
   fi
+  # Внешний модуль собирается через Kbuild: нужны make и компилятор.
+  if ! command -v make >/dev/null || ! command -v gcc >/dev/null; then
+    sudo pacman -S --needed --noconfirm base-devel || failed=1
+  fi
   if [[ ! -f /usr/lib/modules/$(uname -r)/build/Makefile ]]; then
     case $(uname -r) in
       *-omarchy) sudo pacman -S --needed --noconfirm linux-omarchy-headers || failed=1 ;;
@@ -129,7 +133,11 @@ install_fan_driver() {
   # Исходники берём из снимка в репозитории, а не из сети.
   sudo install -d -o root -g root -m 0755 "/usr/src/msi-ec-0.18.katana1"
   sudo install -o root -g root -m 0644 "$repo/desktop/hardware/msi-ec/"* "/usr/src/msi-ec-0.18.katana1/"
-  sudo dkms install -m msi-ec -v 0.18.katana1 -k "$kernel" --force || return 1
+  if ! sudo dkms install -m msi-ec -v 0.18.katana1 -k "$kernel" --force; then
+    printf 'Сборка модуля не прошла. Последние строки журнала:\n' >&2
+    sudo tail -n 20 /var/lib/dkms/msi-ec/0.18.katana1/build/make.log >&2 2>/dev/null || true
+    return 1
+  fi
   sudo depmod -a "$kernel" || return 1
   # Модуль должен подниматься сам после перезагрузки.
   printf 'msi-ec\n' | sudo tee /etc/modules-load.d/msi-ec.conf >/dev/null || return 1
