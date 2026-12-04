@@ -43,6 +43,7 @@ omarchy plugin add https://github.com/AmirAdelevich/omarchy-addons.git --enable
 37. Автозапуск Google Chrome в графической сессии и Hermes Agent через systemd пользователя.
 38. Клавиатура: раскладка переключается только Left Alt + Left Shift.
 39. GitHub: вход в аккаунт, SSH-ключ для git и подпись коммитов.
+310. Почта: подключить Яндекс и Gmail (`himalaya`), пароль приложения — в keyring.
 
 **4. Оборудование**
 
@@ -93,6 +94,26 @@ bash install-keyboard.sh --remove   # убрать строку, вернуть 
 ```
 
 Перед правкой файла создаётся резервная копия, после `hyprctl reload` проверяются `hyprctl configerrors`; при ошибке файл откатывается.
+
+### Почта (himalaya)
+
+Пункт **310** (можно вводить `3.10`) — мастер почтовых аккаунтов. Он ставит `himalaya`, спрашивает провайдера, адрес и пароль приложения, кладёт пароль в keyring через `secret-tool` и пишет `~/.config/himalaya/config.toml` в формате himalaya 2.x (`imap.server`, `imap.sasl.plain.username`, `password.command`). В конфиге пароля нет — только команда, которая его достаёт.
+
+```bash
+bash install-mail.sh            # добавить аккаунт: Яндекс, Gmail или свой IMAP
+bash install-mail.sh list       # что подключено
+bash install-mail.sh status     # живая проверка входа по IMAP
+bash install-mail.sh remove yandex
+```
+
+Провайдеры: Яндекс (`imaps://imap.yandex.ru:993`, `smtps://smtp.yandex.ru:465`) и Gmail (`imaps://imap.gmail.com:993`, `smtps://smtp.gmail.com:465`), третий вариант — свой сервер. Первый добавленный аккаунт становится аккаунтом по умолчанию, остальные выбираются через `himalaya --account <имя>`.
+
+Пароли приложений:
+
+- **Яндекс**: настройки почты → «Почтовые программы» → разрешить доступ по IMAP; пароль — `id.yandex.ru` → Безопасность → Пароли приложений → Почта.
+- **Gmail**: включить двухэтапную проверку, затем `myaccount.google.com/apppasswords` → пароль приложения для «Почта» (16 знаков).
+
+Проверено на этих серверах: конфиг читается (`himalaya account list`), `himalaya account check` реально ходит на `imap.yandex.ru` и `smtp.yandex.ru` и получает осмысленный ответ — значит связка «конфиг → keyring → IMAP/SMTP» рабочая, остаётся вписать настоящий пароль приложения.
 
 ### GitHub
 
