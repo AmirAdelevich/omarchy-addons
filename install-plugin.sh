@@ -149,6 +149,31 @@ install_hiddify() {
   install_one hiddify
 }
 
+# Хоткей панели: SUPER + CTRL + G. Правка ~/.config/hypr/bindings.lua — с
+# копией файла, путь печатается; повторный запуск второй строки не добавит.
+ensure_github_hotkey() {
+  local file="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/bindings.lua"
+  local line='o.bind("SUPER + CTRL + G", "GitHub: панель", { panel = "robzolkos.github" })'
+  if [[ ! -f $file ]]; then
+    printf 'Нет %s: хоткей не добавлен, привяжи панель вручную.\n' "$file" >&2
+    return 0
+  fi
+  if grep -q 'robzolkos.github' "$file"; then
+    printf 'Хоткей SUPER + CTRL + G уже привязан.\n'
+    return 0
+  fi
+  local backup="$file.bak.$(date +%Y%m%d-%H%M%S)"
+  cp "$file" "$backup"
+  {
+    printf '\n-- GitHub: панель уведомлений, PR и Issues в баре (плагин robzolkos.github, пункт 26 аддонов)\n'
+    printf '%s\n' "$line"
+  } >> "$file"
+  printf 'Хоткей SUPER + CTRL + G добавлен в %s (копия: %s).\n' "$file" "$backup"
+  if command -v hyprctl >/dev/null 2>&1; then
+    hyprctl reload >/dev/null 2>&1 || true
+  fi
+}
+
 # GitHub-панель читает данные через gh, поэтому нужен не только сам gh, но и
 # доступ к уведомлениям: без scope notifications раздел просто пустой.
 install_github() {
@@ -158,6 +183,7 @@ install_github() {
 
   plugin_sync "$id" "$url"
   enable_plugin "$id"
+  ensure_github_hotkey
 
   if ! gh auth status 2>&1 | grep -q "'notifications'"; then
     printf '\nПлагину нужен доступ к уведомлениям, иначе их список будет пустым.\n' >&2
