@@ -191,6 +191,28 @@ install_fans() {
   return $failed
 }
 
+install_pulse() {
+  require omarchy omarchy-shell jq awk sudo
+  local id url failed=0
+  { read -r id url; } < <(lookup pulse) || die 'Нет плагина pulse в plugins.tsv'
+
+  plugin_sync "$id" "$url"
+
+  # Ватты CPU (счётчики RAPL) и кнопка «Прочитать SMART» требуют пакет и
+  # правило sudo — их ставит setup.sh самого плагина. Повторный запуск
+  # проверяет состояние без пароля.
+  if [[ -x $plugins/$id/setup.sh ]]; then
+    bash "$plugins/$id/setup.sh" || failed=1
+  else
+    printf 'В плагине Pulse нет setup.sh: ватты CPU и SMART останутся без настройки.\n' >&2
+    failed=1
+  fi
+
+  enable_plugin "$id"
+  launch_plugin "$id" || failed=1
+  return $failed
+}
+
 install_hiddify() {
   require omarchy omarchy-shell jq awk
   if ! pacman -Q hiddify >/dev/null 2>&1 && ! pacman -Q hiddify-app-bin >/dev/null 2>&1; then
@@ -201,10 +223,7 @@ install_hiddify() {
 
 case "${1:-}" in
   fans) install_fans ;;
-  pulse)
-    require omarchy omarchy-shell jq awk
-    install_one pulse
-    ;;
+  pulse) install_pulse ;;
   hiddify) install_hiddify ;;
   list)
     while IFS=$'\t' read -r name id url; do
