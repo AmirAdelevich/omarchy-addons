@@ -93,7 +93,7 @@ install_one() {
 }
 
 # Драйвер MSI EC собирается через DKMS, поэтому dkms и заголовки ядра нужны до
-# restore-desktop.sh --fan-driver-only, иначе установка обрывается на проверке.
+# сборки модуля, иначе установка обрывается на проверке Kbuild.
 ensure_fan_deps() {
   local failed=0
   if ! command -v dkms >/dev/null; then
@@ -109,6 +109,39 @@ ensure_fan_deps() {
     esac
   fi
   return $failed
+}
+
+# Плагину нужен только модуль msi-ec: helper приходит из плагина, а служба и
+# профиль из снимка (пункт 41) для панели не требуются.
+install_fan_driver() {
+  local kernel
+  kernel=$(uname -r)
+  if [[ $(</sys/class/dmi/id/product_name) != 'Katana 17 B12VFK' ]]; then
+    printf 'Драйвер рассчитан на MSI Katana 17 B12VFK, здесь %s.\n' "$(</sys/class/dmi/id/product_name)" >&2
+    return 1
+  fi
+  if [[ -r /sys/devices/platform/msi-ec/fan_mode ]] && modinfo -k "$kernel" msi-ec >/dev/null 2>&1; then
+    printf 'Драйвер msi-ec уже собран для ядра %s и загружен.\n' "$kernel"
+    return 0
+  fi
+  ensure_fan_deps || return 1
+
+  # Исходники берём из снимка в репозитории, а не из сети.
+  sudo install -d -o root -g root -m 0755 "/usr/src/msi-ec-0.18.katana1"
+  sudo install -o root -g root -m 0644 "$repo/desktop/hardware/msi-ec/"* "/usr/src/msi-ec-0.18.katana1/"
+  sudo dkms install -m msi-ec -v 0.18.katana1 -k "$kernel" --force || return 1
+  sudo depmod -a "$kernel" || return 1
+  # Модуль должен подниматься сам после перезагрузки.
+  printf 'msi-ec\n' | sudo tee /etc/modules-load.d/msi-ec.conf >/dev/null || return 1
+  sudo modprobe -r msi-ec 2>/dev/null || true
+  sudo modprobe msi-ec || return 1
+  if [[ -r /sys/devices/platform/msi-ec/fan_mode ]]; then
+    printf 'Драйвер msi-ec загружен: режимы %s.\n' \
+      "$(tr '\n' ' ' < /sys/devices/platform/msi-ec/available_fan_modes)"
+    return 0
+  fi
+  printf 'Модуль собрался, но sysfs msi-ec не появился: проверь dmesg | grep msi.\n' >&2
+  return 1
 }
 
 install_fans() {
@@ -134,13 +167,9 @@ install_fans() {
     failed=1
   fi
 
-  # Драйвер MSI EC из снимка ставит только разрешения на вентиляторы, профиль
-  # кривых теперь ведёт сам плагин.
-  ensure_fan_deps || failed=1
-  if ! bash "$repo/restore-desktop.sh" --fan-driver-only; then
-    printf 'Драйвер MSI EC не установлен: панель покажет прочерки вместо оборотов.\n' >&2
-    failed=1
-  fi
+  # Панель берёт обороты из sysfs, а режимы меняет helper через pkexec: нужны
+  # модуль msi-ec и helper в /usr/local/libexec.
+  install_fan_driver || failed=1
 
   # Старый виджет из снимка показывает те же датчики, поэтому убираем его.
   if plugin_installed "$old_fans"; then

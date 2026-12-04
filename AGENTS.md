@@ -159,9 +159,12 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
   `omarchy-shell <id> open` с повтором до 5 секунд — после включения плагин
   отвечает по IPC не сразу.
 - Пункт 21 требует sudo: helper в `/usr/local/libexec/omarchy-fan`, пакеты
-  `dkms` и `linux-omarchy-headers` при их отсутствии и
-  `restore-desktop.sh --fan-driver-only`. Без пароля панель всё равно
-  ставится и открывается, а скрипт возвращает код 1.
+  `dkms` и `linux-omarchy-headers` при их отсутствии, сборка модуля
+  `msi-ec` через DKMS из `desktop/hardware/msi-ec/` и автозагрузка через
+  `/etc/modules-load.d/msi-ec.conf`. Службу и профиль из снимка
+  (`restore-desktop.sh --fan-only`) для панели не ставить: это пункт 41.
+  Без пароля панель всё равно ставится и открывается, а скрипт возвращает
+  код 1.
 - Старый виджет `msi.katana-fans` из снимка выключается, чтобы датчики не
   дублировались; снимок и пункт 41 не трогать.
 - Пункт 19 — приложение Hiddify из бандла плюс панель `msi.hiddify`; панель
