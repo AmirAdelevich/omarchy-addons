@@ -45,6 +45,7 @@ item "Pulse: CPU, GPU, температуры" "plugin:pulse"
 item "Экраны: профили раскладки на горячее подключение (hyprmoncfg)" "plugin:hyprmoncfg"
 item "Менеджер плагинов Omarchy: установка и обновление из бара" "plugin:plugin-manager"
 item "Сайты и сервер: страницы и быстрая проверка VDS" "plugin:links"
+item "GitHub: уведомления, PR и Issues в баре" "plugin:github"
 
 # 3. НАСТРОЙКИ
 section "НАСТРОЙКИ"

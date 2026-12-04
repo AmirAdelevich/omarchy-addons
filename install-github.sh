@@ -40,6 +40,7 @@ ssh_out() {
 ssh_ready() { [[ $(ssh_out) == *"successfully authenticated"* ]]; }
 ssh_login() { ssh_out | sed -n 's/^Hi \([^!]*\)!.*/\1/p' | head -1; }
 has_scope() { gh auth status 2>&1 | grep -q "'admin:public_key'"; }
+has_notifications() { gh auth status 2>&1 | grep -q "'notifications'"; }
 
 known_host() { ssh-keygen -F "$host" >/dev/null 2>&1; }
 
@@ -68,6 +69,11 @@ status() {
   else
     printf 'git по ssh: не проверен или ключ не добавлен в аккаунт\n'
     failed=1
+  fi
+  if has_gh && logged_in && has_notifications; then
+    printf 'уведомления: доступ есть (для панели GitHub)\n'
+  elif has_gh && logged_in; then
+    printf 'уведомления: доступа нет — gh auth refresh -h github.com -s notifications\n'
   fi
   if identity_set; then
     printf 'git: %s <%s>\n' "$(git config --global user.name)" "$(git config --global user.email)"
@@ -114,6 +120,13 @@ install_all() {
     printf 'Добавляю ключ в аккаунт как «%s»…\n' "$(hostname -s)"
     gh ssh-key add "$pub" --title "$(hostname -s)" ||
       printf 'Ключ уже был добавлен раньше — продолжаю.\n'
+  fi
+
+  # Уведомления нужны панели GitHub в баре (пункт 26): без scope notifications
+  # её список уведомлений пустой, хотя остальное работает.
+  if ! has_notifications; then
+    printf 'Выдаю gh доступ к уведомлениям для панели GitHub — подтверди в браузере.\n'
+    gh auth refresh --hostname "$host" --scopes notifications --web
   fi
 
   if ! identity_set; then

@@ -21,6 +21,7 @@ usage() {
   bash install-plugin.sh plugin-manager
                                    менеджер плагинов из бара (маркетплейс)
   bash install-plugin.sh links     сайты в браузере по умолчанию
+  bash install-plugin.sh github    GitHub: уведомления, PR и Issues в баре
   bash install-plugin.sh list      список плагинов
 
 Плагины ставятся из собственных репозиториев и из маркетплейса через
@@ -148,10 +149,29 @@ install_hiddify() {
   install_one hiddify
 }
 
+# GitHub-панель читает данные через gh, поэтому нужен не только сам gh, но и
+# доступ к уведомлениям: без scope notifications раздел просто пустой.
+install_github() {
+  require omarchy omarchy-shell jq awk gh
+  local id url
+  { read -r id url; } < <(lookup github) || die 'Нет плагина github в plugins.tsv'
+
+  plugin_sync "$id" "$url"
+  enable_plugin "$id"
+
+  if ! gh auth status 2>&1 | grep -q "'notifications'"; then
+    printf '\nПлагину нужен доступ к уведомлениям, иначе их список будет пустым.\n' >&2
+    printf 'Выдай доступ один раз: gh auth refresh -h github.com -s notifications -s repo\n' >&2
+  fi
+
+  launch_plugin "$id"
+}
+
 case "${1:-}" in
   fans) install_fans ;;
   pulse) install_pulse ;;
   hiddify) install_hiddify ;;
+  github) install_github ;;
   hyprmoncfg|plugin-manager|links)
     require omarchy omarchy-shell jq awk
     install_one "$1"
