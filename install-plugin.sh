@@ -192,25 +192,16 @@ install_fans() {
 }
 
 install_pulse() {
-  require omarchy omarchy-shell jq awk sudo
-  local id url failed=0
+  require omarchy omarchy-shell jq awk
+  local id url
   { read -r id url; } < <(lookup pulse) || die 'Нет плагина pulse в plugins.tsv'
 
+  # Аддон только ставит плагин: свои зависимости (smartmontools, правило
+  # sudoers для ватт CPU) Pulse настраивает сам — кнопкой «Настроить» в панели
+  # или `bash setup.sh` в каталоге плагина.
   plugin_sync "$id" "$url"
-
-  # Ватты CPU (счётчики RAPL) и кнопка «Прочитать SMART» требуют пакет и
-  # правило sudo — их ставит setup.sh самого плагина. Повторный запуск
-  # проверяет состояние без пароля.
-  if [[ -x $plugins/$id/setup.sh ]]; then
-    bash "$plugins/$id/setup.sh" || failed=1
-  else
-    printf 'В плагине Pulse нет setup.sh: ватты CPU и SMART останутся без настройки.\n' >&2
-    failed=1
-  fi
-
   enable_plugin "$id"
-  launch_plugin "$id" || failed=1
-  return $failed
+  launch_plugin "$id"
 }
 
 install_hiddify() {
