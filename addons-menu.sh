@@ -42,6 +42,8 @@ item "Hex: диктовка на русском (GigaAM v3)" "program:hex"
 section "ПЛАГИНЫ"
 item "Fans: обороты вентиляторов MSI Katana" "plugin:fans"
 item "Pulse: CPU, GPU, температуры" "plugin:pulse"
+item "Экраны: профили раскладки на горячее подключение (hyprmoncfg)" "plugin:hyprmoncfg"
+item "Менеджер плагинов Omarchy: установка и обновление из бара" "plugin:plugin-manager"
 
 # 3. НАСТРОЙКИ
 section "НАСТРОЙКИ"

@@ -16,10 +16,15 @@ usage() {
   bash install-plugin.sh fans      MSI Katana Fan, helper и driver MSI EC
   bash install-plugin.sh pulse     Pulse: CPU, память, GPU, температуры
   bash install-plugin.sh hiddify   панель Hiddify для управления VPN
+  bash install-plugin.sh hyprmoncfg
+                                   профили раскладки экранов (маркетплейс)
+  bash install-plugin.sh plugin-manager
+                                   менеджер плагинов из бара (маркетплейс)
   bash install-plugin.sh list      список плагинов
 
-Плагины ставятся из main собственных репозиториев через omarchy plugin add,
-включаются и открываются панелью. Повторный запуск обновляет плагин.
+Плагины ставятся из собственных репозиториев и из маркетплейса через
+omarchy plugin add, включаются и открываются панелью. Повторный запуск
+обновляет плагин.
 EOF
 }
 
@@ -69,10 +74,19 @@ enable_plugin() {
 }
 
 # Панель поднимается не сразу после включения плагина: ждём ответа IPC.
+# Некоторые плагины (например hyprmoncfg) IPC не регистрируют и открываются
+# только значком в баре — для них это не ошибка установки.
 launch_plugin() {
-  local id=$1 attempt
+  local id=$1 attempt out
   for attempt in $(seq 1 50); do
-    if omarchy-shell "$id" open >/dev/null 2>&1; then
+    out=$(omarchy-shell "$id" open 2>&1) || true
+    case $out in
+      *"Target not found"*)
+        printf 'Плагин %s включён; панель открывается значком в баре (IPC не поддерживает).\n' "$id"
+        return 0
+        ;;
+    esac
+    if [[ -z $out ]]; then
       printf 'Панель %s открыта.\n' "$id"
       return 0
     fi
@@ -137,6 +151,10 @@ case "${1:-}" in
   fans) install_fans ;;
   pulse) install_pulse ;;
   hiddify) install_hiddify ;;
+  hyprmoncfg|plugin-manager)
+    require omarchy omarchy-shell jq awk
+    install_one "$1"
+    ;;
   list)
     while IFS=$'\t' read -r name id url; do
       [[ -n $name ]] || continue
