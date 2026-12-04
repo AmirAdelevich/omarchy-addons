@@ -44,7 +44,7 @@ item "Fans: обороты вентиляторов MSI Katana" "plugin:fans"
 item "Pulse: CPU, GPU, температуры" "plugin:pulse"
 item "Экраны: профили раскладки на горячее подключение (hyprmoncfg)" "plugin:hyprmoncfg"
 item "Менеджер плагинов Omarchy: установка и обновление из бара" "plugin:plugin-manager"
-item "Сайты: список страниц в браузере по умолчанию" "plugin:links"
+item "Сайты и сервер: страницы и быстрая проверка VDS" "plugin:links"
 
 # 3. НАСТРОЙКИ
 section "НАСТРОЙКИ"
