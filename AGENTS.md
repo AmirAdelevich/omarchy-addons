@@ -80,7 +80,7 @@
 ```bash
 bash -n addons-menu.sh install-all.sh install-plugin.sh \
         install-mouse.sh install-no-gaps.sh install-sound-boost.sh \
-        restore-desktop.sh install-miner.sh miner/*.sh
+        restore-desktop.sh install-miner.sh miner/*.sh printer/*.sh
 bash addons-menu.sh --list
 bash addons-menu.sh --run 99     # должен вернуть код 2 и объяснить ошибку
 ```
@@ -141,6 +141,8 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
 | `install-mouse.sh` | Чувствительность мыши |
 | `install-no-gaps.sh` | NoGaps |
 | `microscope/install.sh` | Микроскоп H1600: просмотр, запись, фото, настройки |
+| `printer/install.sh` | Печать и сканирование без драйверов HP: CUPS, `everywhere`, `sane-airscan` |
+| `printer/status.sh` | Состояние принтера: очередь, задания, чернила, сканеры |
 | `restore-desktop.sh` | Снимок рабочего стола, профиль вентиляторов |
 | `desktop/` | Снимок конфигов, плагинов и закреплённые ревизии |
 | `manifest.json` | Манифест плагина и версия |

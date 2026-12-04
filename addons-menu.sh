@@ -56,6 +56,8 @@ item "Автозапуск Google Chrome и Hermes Agent" "setting:runtime-autos
 section "ОБОРУДОВАНИЕ"
 item "Профиль вентиляторов MSI Katana" "hardware:fans"
 item "Микроскоп H1600: просмотр, запись, фото, настройки" "hardware:microscope"
+item "Принтер HP Smart Tank 580: печать и сканирование" "hardware:printer"
+item "Принтер: очередь, задания, чернила, сканер" "hardware:printer-status"
 
 # 5. РАБОЧИЙ СТОЛ
 section "РАБОЧИЙ СТОЛ"
@@ -75,6 +77,8 @@ run() {
     setting:runtime-autostart) bash "$repo/install-runtime-settings.sh" autostart ;;
     hardware:fans) bash "$repo/restore-desktop.sh" --fan-only ;;
     hardware:microscope) bash "$repo/install-all.sh" microscope ;;
+    hardware:printer) bash "$repo/printer/install.sh" ;;
+    hardware:printer-status) bash "$repo/printer/status.sh" ;;
     desktop:snapshot) bash "$repo/restore-desktop.sh" --packages --keep-addons-widget --keep-input-and-gaps ;;
     *)
       printf 'Неизвестное действие: %s\n' "$1" >&2
@@ -121,7 +125,7 @@ print_menu() {
     n=$((n + 1))
     printf '   %d%d. %s\n' "$((s + 1))" "$n" "${items_label[i]}"
   done
-  printf '\nПиши блок и пункт подряд: 21 — плагин Fans, 34 — прокрутка колёсиком, 36 — TRIM, 37 — автозапуск Chrome и Hermes.\n'
+  printf '\nПиши блок и пункт подряд: 21 — плагин Fans, 34 — прокрутка колёсиком, 36 — TRIM, 43 — принтер и сканер.\n'
   printf 'Можно и через точку: 2.1, 3.5. Пункты блока 1, а также 34 и 35 ставят только выбранное.\n'
   printf 'Пункт 51 заменяет настройки и сохраняет резервную копию.\n'
   printf 'Для пакетов и системных настроек может понадобиться sudo.\n'
