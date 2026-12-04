@@ -56,6 +56,7 @@ item "Chrome браузером по умолчанию" "setting:default-browse
 item "TRIM: проверить и переключить" "setting:trim"
 item "Автозапуск Google Chrome и Hermes Agent" "setting:runtime-autostart"
 item "Клавиатура: раскладка на Left Alt + Left Shift" "setting:keyboard"
+item "GitHub: вход, SSH-ключ для git и подпись коммитов" "setting:github"
 
 # 4. ОБОРУДОВАНИЕ
 section "ОБОРУДОВАНИЕ"
@@ -84,6 +85,7 @@ run() {
     setting:trim) bash "$repo/install-runtime-settings.sh" trim ;;
     setting:runtime-autostart) bash "$repo/install-runtime-settings.sh" autostart ;;
     setting:keyboard) bash "$repo/install-keyboard.sh" ;;
+    setting:github) bash "$repo/install-github.sh" ;;
     hardware:fans) bash "$repo/restore-desktop.sh" --fan-only ;;
     hardware:microscope) bash "$repo/install-all.sh" microscope ;;
     hardware:printer) bash "$repo/printer/install.sh" ;;
