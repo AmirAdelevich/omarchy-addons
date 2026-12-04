@@ -20,6 +20,7 @@ usage() {
                                    профили раскладки экранов (маркетплейс)
   bash install-plugin.sh plugin-manager
                                    менеджер плагинов из бара (маркетплейс)
+  bash install-plugin.sh links     сайты в браузере по умолчанию
   bash install-plugin.sh list      список плагинов
 
 Плагины ставятся из собственных репозиториев и из маркетплейса через
@@ -151,7 +152,7 @@ case "${1:-}" in
   fans) install_fans ;;
   pulse) install_pulse ;;
   hiddify) install_hiddify ;;
-  hyprmoncfg|plugin-manager)
+  hyprmoncfg|plugin-manager|links)
     require omarchy omarchy-shell jq awk
     install_one "$1"
     ;;
