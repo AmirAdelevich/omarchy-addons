@@ -116,12 +116,19 @@ install_cryptopro() {
 
 install_hiddify() {
   require sudo pacman
+  local failed=0
   if pacman -Q hiddify >/dev/null 2>&1 || pacman -Q hiddify-app-bin >/dev/null 2>&1; then
     echo 'Hiddify уже установлен.'
-    return 0
+  else
+    ensure_bundle
+    if ! sudo pacman -U --needed "$tmp/arch-crypto-setup/packages/hiddify-5.5.5-1-x86_64.pkg.tar.zst"; then
+      echo 'Приложение Hiddify не установлено, панель поставим без него.' >&2
+      failed=1
+    fi
   fi
-  ensure_bundle
-  sudo pacman -U --needed "$tmp/arch-crypto-setup/packages/hiddify-5.5.5-1-x86_64.pkg.tar.zst"
+  # Вместе с приложением ставим и открываем панель Hiddify в баре.
+  bash "$repo_dir/install-plugin.sh" hiddify || failed=1
+  return $failed
 }
 
 install_autoscroll() {

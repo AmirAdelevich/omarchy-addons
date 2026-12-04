@@ -20,14 +20,14 @@ omarchy plugin add https://github.com/AmirAdelevich/omarchy-addons.git --enable
 16. Papers для PDF.
 17. Веб-приложения Google Фото, Диск, Сообщения.
 18. КриптоПро CSP, CAdES и JaCarta.
-19. Hiddify.
+19. Hiddify: приложение и панель управления VPN в баре.
 110. Майнер Kryptex (SRBMiner).
 111. Hex — локальная диктовка на русском (GigaAM v3).
 
 **2. Плагины**
 
-21. Fans — обороты вентиляторов MSI Katana (плагин и helper).
-22. Pulse — процессор, память, GPU, температуры и потребление.
+21. Fans — вентиляторы MSI Katana: плагин `omarchy-fan`, helper и драйвер MSI EC.
+22. Pulse — процессор, память, GPU, температуры: плагин `omarchy-pulse`.
 
 **3. Настройки**
 
@@ -96,6 +96,29 @@ bash install-keyboard.sh --remove   # убрать строку, вернуть 
 ```bash
 omarchy plugin update io.github.amiradelevich.omarchy-addons
 ```
+
+## Плагины Fans, Pulse и Hiddify
+
+Пункты **19**, **21** и **22** ставят плагины из собственных репозиториев в `main`, включают их и сразу открывают панель. Источник — `plugins.tsv` (имя, id, URL):
+
+| Имя | Плагин | Репозиторий |
+|-----|--------|-------------|
+| `fans` | `io.github.amiradelevich.fan` | [`omarchy-fan`](https://github.com/AmirAdelevich/omarchy-fan) |
+| `pulse` | `io.github.sanchokusika.pulse` | [`omarchy-pulse`](https://github.com/AmirAdelevich/omarchy-pulse) |
+| `hiddify` | `msi.hiddify` | [`omarchy-hiddify`](https://github.com/AmirAdelevich/omarchy-hiddify) |
+
+```bash
+bash install-plugin.sh fans     # плагин, helper, драйвер MSI EC
+bash install-plugin.sh pulse    # плагин Pulse
+bash install-plugin.sh hiddify  # панель Hiddify
+bash install-plugin.sh list     # таблица плагинов
+```
+
+Повторный запуск ничего не дублирует: установленный плагин обновляется через `omarchy plugin update <id> --yes`, включённый не включается второй раз, панель открывается через IPC (`omarchy-shell <id> open`).
+
+Пункт **21** дополнительно устанавливает helper `/usr/local/libexec/omarchy-fan` (через него панель меняет режимы охлаждения), пакеты `dkms` и `linux-omarchy-headers`, если их нет, и драйвер MSI EC из снимка. Здесь нужен пароль sudo; без него панель работает, но показывает прочерки вместо оборотов и не меняет режимы. Старый виджет `msi.katana-fans` из снимка при этом выключается, чтобы не дублировать датчики. Кривые вентиляторов требуют `ec_sys` с записью: `sudo modprobe ec_sys write_support=1`.
+
+Пункт **19** сначала ставит само приложение Hiddify, затем панель `msi.hiddify` и открывает её; без приложения панель предлагает установку.
 
 ## NoGaps
 

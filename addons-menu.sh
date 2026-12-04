@@ -34,7 +34,7 @@ item "LibreOffice" "program:libreoffice"
 item "Papers (PDF)" "program:papers"
 item "Веб-приложения Google: Фото, Диск, Сообщения" "program:webapps"
 item "КриптоПро CSP, CAdES и JaCarta" "program:cryptopro"
-item "Hiddify" "program:hiddify"
+item "Hiddify: приложение и панель в баре" "program:hiddify"
 item "Майнер Kryptex (SRBMiner)" "program:miner"
 item "Hex: диктовка на русском (GigaAM v3)" "program:hex"
 
