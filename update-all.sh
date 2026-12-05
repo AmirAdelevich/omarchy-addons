@@ -33,9 +33,26 @@ installed_version() {
   python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$file" 2>/dev/null || printf '?'
 }
 
+json_version() {
+  python3 -c 'import json,sys;print(json.load(sys.stdin)["version"])' 2>/dev/null || true
+}
+
+# Версия в GitHub. Сначала origin/main в самом клоне плагина: raw.githubusercontent
+# отдаёт закэшированный manifest и врёт про «есть новая версия» сразу после push.
 remote_version() {
-  curl -fsSL -m 10 "$addon_url" 2>/dev/null |
-    python3 -c 'import json,sys;print(json.load(sys.stdin)["version"])' 2>/dev/null || printf '?'
+  local dir="$plugins/$addon_id" out=""
+  if [[ -d $dir/.git ]]; then
+    git -C "$dir" fetch -q origin 2>/dev/null || true
+    out=$({ git -C "$dir" show origin/main:manifest.json 2>/dev/null || true; } | json_version)
+  fi
+  if [[ -z $out ]] && command -v gh >/dev/null 2>&1; then
+    out=$({ gh api "repos/AmirAdelevich/omarchy-addons/contents/manifest.json" --jq .content 2>/dev/null |
+      base64 -d 2>/dev/null || true; } | json_version)
+  fi
+  if [[ -z $out ]]; then
+    out=$({ curl -fsSL -m 10 "$addon_url" 2>/dev/null || true; } | json_version)
+  fi
+  printf '%s' "${out:-?}"
 }
 
 pending_packages() {
