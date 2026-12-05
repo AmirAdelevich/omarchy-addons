@@ -57,7 +57,14 @@ remote_version() {
 
 pending_packages() {
   command -v checkupdates >/dev/null 2>&1 || return 0
-  checkupdates 2>/dev/null | wc -l
+  # checkupdates возвращает 2, когда обновлений нет: это не ошибка статуса.
+  local out
+  out=$(checkupdates 2>/dev/null || true)
+  if [[ -z $out ]]; then
+    printf '0'
+    return 0
+  fi
+  printf '%s\n' "$out" | wc -l | tr -d ' '
 }
 
 plugin_drift() {
