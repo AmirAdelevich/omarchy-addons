@@ -1,0 +1,1023 @@
+#!/usr/bin/python3
+# fpkg — install .deb and .rpm packages on Arch Linux.
+#
+# Converts a foreign package into a real Arch package (.pkg.tar.zst) that
+# pacman can install and, just as importantly, remove again. Nothing is
+# signed, no dependency metadata is invented: what the archive holds is what
+# gets installed, and the shared libraries the binaries ask for are checked
+# before anything touches the system.
+#
+#   fpkg install ./thing.deb            install it (asks for your password)
+#   fpkg install --dry-run ./x.rpm      report and stop
+#   fpkg install --json ./x.deb         Folio plugin mode, prints JSON
+#   fpkg inspect ./x.deb                metadata, files, missing libraries
+#   fpkg extract ./x.deb ~/Downloads/x  unpack only, no system changes
+#
+# Exit codes: 0 ok, 1 failed, 2 usage.
+
+import json
+import os
+import re
+import shlex
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+
+VERSION = "1.0"
+PROG = "fpkg"
+
+ARCH_MAP = {
+    "amd64": "x86_64", "x86_64": "x86_64", "all": "any", "any": "any",
+    "noarch": "any", "i386": "i686", "i486": "i686", "i586": "i686",
+    "i686": "i686", "arm64": "aarch64", "aarch64": "aarch64",
+    "armhf": "armv7h", "armv7hl": "armv7h", "armv7h": "armv7h",
+    "riscv64": "riscv64",
+}
+
+# A small, verified-on-demand map from Debian/RPM dependency names to Arch
+# packages. Only names that pacman actually resolves are written into the
+# built package, so a wrong guess cannot break the install.
+DEP_HINTS = {
+    "libc6": "glibc", "glibc": "glibc", "libc.so.6": "glibc",
+    "libgtk-3-0": "gtk3", "libgtk-4-1": "gtk4",
+    "libqt5core5a": "qt5-base", "libqt5widgets5": "qt5-base",
+    "libqt6core6": "qt6-base", "libqt6widgets6": "qt6-base",
+    "libx11-6": "libx11", "libxext6": "libxext", "libxrender1": "libxrender",
+    "libxcomposite1": "libxcomposite", "libxdamage1": "libxdamage",
+    "libxfixes3": "libxfixes", "libxrandr2": "libxrandr", "libxi6": "libxi",
+    "libxcursor1": "libxcursor", "libxtst6": "libxtst", "libxss1": "libxss",
+    "libnss3": "nss", "libnspr4": "nspr", "libasound2": "alsa-lib",
+    "libcups2": "libcups", "libdbus-1-3": "dbus", "libexpat1": "expat",
+    "libfontconfig1": "fontconfig", "libfreetype6": "freetype2",
+    "libgcc-s1": "gcc-libs", "libstdc++6": "gcc-libs",
+    "zlib1g": "zlib", "libpng16-16": "libpng", "libjpeg62-turbo": "libjpeg-turbo",
+    "libglib2.0-0": "glib2", "libpango-1.0-0": "pango",
+    "libcairo2": "cairo", "libatk1.0-0": "atk", "libatk-bridge2.0-0": "at-spi2-core",
+    "libdrm2": "libdrm", "libgbm1": "mesa", "libegl1": "libglvnd",
+    "libgl1": "libglvnd", "libopus0": "opus", "libv4l-0": "libv4l",
+    "libudev1": "systemd-libs", "libselinux1": "libselinux",
+    "libkrb5-3": "krb5", "libgnutls30": "gnutls", "libp11-kit0": "p11-kit",
+    "libsecret-1-0": "libsecret", "libnotify4": "libnotify",
+    "libappindicator3-1": "libappindicator-gtk3", "libayatana-appindicator3-1": "libayatana-appindicator",
+    "libgbm": "mesa", "libxkbcommon0": "libxkbcommon",
+    "libwayland-client0": "wayland", "libwayland-cursor0": "wayland",
+    "libwayland-egl1": "wayland", "libgtk2.0-0": "gtk2",
+    "java": "jre-openjdk", "python3": "python", "perl": "perl",
+}
+
+
+# ---------------------------------------------------------------- helpers
+
+def die(msg, code=1):
+    emit_error(msg)
+    sys.exit(code)
+
+
+def emit_error(msg):
+    if "--json" in sys.argv:
+        print(json.dumps({"error": msg}, ensure_ascii=False))
+    else:
+        print(f"{PROG}: {msg}", file=sys.stderr)
+
+
+def say(msg):
+    """Human text, kept off stdout while Folio is reading JSON there."""
+    print(msg, file=sys.stderr if "--json" in sys.argv else sys.stdout)
+
+
+def run(cmd, check=True, capture=True, env=None):
+    e = dict(os.environ, LC_ALL="C")
+    if env:
+        e.update(env)
+    try:
+        p = subprocess.run(cmd, check=False, text=True, env=e,
+                           stdout=subprocess.PIPE if capture else None,
+                           stderr=subprocess.STDOUT if capture else None)
+    except FileNotFoundError:
+        die(f"нужен {cmd[0]}, но его нет в PATH")
+    if check and p.returncode != 0:
+        raise RuntimeError((p.stdout or "").strip() or f"{cmd[0]} failed")
+    return p
+
+
+def human(n):
+    for unit in ("Б", "КБ", "МБ", "ГБ"):
+        if n < 1024 or unit == "ГБ":
+            return f"{n:.0f} {unit}" if unit == "Б" else f"{n:.1f} {unit}"
+        n /= 1024
+
+
+def detect_format(path):
+    with open(path, "rb") as f:
+        head = f.read(12)
+    if head[:8] == b"!<arch>\n":
+        return "deb"
+    if head[:4] == b"\xed\xab\xee\xdb":
+        return "rpm"
+    if head[:4] == b"\x7fELF" and head[8:10] == b"AI":
+        return "appimage"
+    if path.endswith(".deb"):
+        return "deb"
+    if path.endswith(".rpm"):
+        return "rpm"
+    if path.endswith(".AppImage") or path.endswith(".appimage"):
+        return "appimage"
+    die(f"{os.path.basename(path)}: это не .deb, не .rpm и не AppImage")
+
+
+# ------------------------------------------------------------- metadata
+
+def deb_field(control, key):
+    """Value of a control field, continuation lines joined."""
+    out, grab = [], False
+    for line in control.splitlines():
+        if grab and line[:1] in (" ", "\t"):
+            out.append(line.strip())
+            continue
+        grab = False
+        if line.startswith(key + ":"):
+            grab = True
+            out.append(line[len(key) + 1:].strip())
+    return "\n".join(out).strip() if key == "Description" else ", ".join(out).strip()
+
+
+def read_deb(path):
+    tmp = tempfile.mkdtemp(prefix="fpkg-ctl-")
+    try:
+        run(["bsdtar", "-xf", path, "-C", tmp])
+        ctl = next((f for f in os.listdir(tmp) if f.startswith("control.tar")), None)
+        if not ctl:
+            die("в .deb нет control.tar — файл повреждён")
+        run(["bsdtar", "-xf", os.path.join(tmp, ctl), "-C", tmp])
+        cpath = os.path.join(tmp, "control")
+        if not os.path.exists(cpath):
+            cpath = os.path.join(tmp, "./control")
+        control = open(cpath, encoding="utf-8", errors="replace").read()
+        scripts = [n for n in ("preinst", "postinst", "prerm", "postrm", "config")
+                   if os.path.exists(os.path.join(tmp, n))]
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    deps = []
+    for d in deb_field(control, "Depends").split(","):
+        d = d.strip()
+        if not d:
+            continue
+        name = re.split(r"[\s(|]", d, maxsplit=1)[0]
+        deps.append(name)
+    desc = deb_field(control, "Description").splitlines()
+    return {
+        "format": "deb",
+        "name": deb_field(control, "Package"),
+        "version": deb_field(control, "Version") or "0",
+        "arch": deb_field(control, "Architecture") or "all",
+        "summary": desc[0] if desc else "",
+        "description": "\n".join(desc[1:]).strip() if len(desc) > 1 else "",
+        "url": deb_field(control, "Homepage"),
+        "license": "",
+        "deps": deps,
+        "scripts": scripts,
+    }
+
+
+RPM_TAGS = {
+    "NAME": 1000, "VERSION": 1001, "RELEASE": 1002, "EPOCH": 1003,
+    "SUMMARY": 1004, "DESCRIPTION": 1005, "LICENSE": 1014, "URL": 1020,
+    "ARCH": 1022, "REQUIRENAME": 1049, "REQUIREFLAGS": 1048,
+    "PROVIDENAME": 1047, "SOURCERPM": 1044,
+}
+
+RPM_TYPE_SIZES = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8}
+
+
+def rpm_header(f):
+    """Read one header (signature or main) and return {tag: value}."""
+    start = f.tell()
+    intro = f.read(16)
+    if len(intro) < 16 or intro[:4] != b"\x8e\xad\xe8\x01":
+        raise ValueError("bad rpm header magic")
+    nindex, hsize = struct.unpack(">II", intro[8:16])
+    idx = f.read(nindex * 16)
+    data = f.read(hsize)
+    if len(idx) < nindex * 16 or len(data) < hsize:
+        raise ValueError("truncated rpm header")
+    out = {}
+    for i in range(nindex):
+        tag, typ, off, count = struct.unpack(">IIII", idx[i * 16:i * 16 + 16])
+        if typ == 6:                      # single string
+            end = data.find(b"\0", off)
+            out[tag] = data[off:end if end >= 0 else len(data)].decode("utf-8", "replace")
+        elif typ in (8, 9):               # string array / i18n string
+            vals, pos = [], off
+            for _ in range(count):
+                end = data.find(b"\0", pos)
+                if end < 0:
+                    break
+                vals.append(data[pos:end].decode("utf-8", "replace"))
+                pos = end + 1
+            out[tag] = vals
+        elif typ in RPM_TYPE_SIZES:
+            size = RPM_TYPE_SIZES[typ]
+            out[tag] = [int.from_bytes(data[off + j * size: off + (j + 1) * size], "big")
+                        for j in range(count)]
+    end = start + 16 + nindex * 16 + hsize
+    f.seek(end)
+    return out, end
+
+
+def read_rpm(path):
+    with open(path, "rb") as f:
+        f.seek(96)                        # lead
+        sig, _ = rpm_header(f)
+        # signature header is padded to a multiple of 8 bytes
+        pos = f.tell()
+        f.seek(pos + (8 - pos % 8) % 8)
+        hdr, _ = rpm_header(f)
+
+    def one(key, default=""):
+        v = hdr.get(RPM_TAGS[key])
+        if isinstance(v, list):
+            return v[0] if v else default
+        return v if v is not None else default
+
+    names = hdr.get(RPM_TAGS["REQUIRENAME"], [])
+    deps = []
+    for n in names:
+        if n.startswith(("rpmlib(", "config(")):
+            continue
+        if n in ("/bin/sh", "/usr/bin/sh", "/bin/bash"):
+            continue
+        deps.append(n)
+
+    desc = hdr.get(RPM_TAGS["DESCRIPTION"], "")
+    if isinstance(desc, list):
+        desc = "\n\n".join(desc)
+
+    return {
+        "format": "rpm",
+        "name": one("NAME"),
+        "version": one("VERSION") or "0",
+        "release": one("RELEASE"),
+        "epoch": (hdr.get(RPM_TAGS["EPOCH"]) or [None])[0],
+        "arch": one("ARCH") or "noarch",
+        "summary": one("SUMMARY"),
+        "description": desc.strip(),
+        "url": one("URL"),
+        "license": one("LICENSE"),
+        "deps": deps,
+        "scripts": [s for s, t in (("prein", 1023), ("postin", 1024),
+                                   ("preun", 1025), ("postun", 1026))
+                    if hdr.get(t)],
+    }
+
+
+def read_meta(path):
+    fmt = detect_format(path)
+    meta = read_deb(path) if fmt == "deb" else read_rpm(path)
+    meta["path"] = os.path.abspath(path)
+    meta["filesize"] = os.path.getsize(path)
+    return meta
+
+
+# ------------------------------------------------------------ arch package
+
+def arch_version(meta):
+    """(pkgver, pkgrel) that pacman's vercmp can order."""
+    if meta["format"] == "deb":
+        ver = meta["version"]
+        epoch = ""
+        if ":" in ver:
+            epoch, ver = ver.split(":", 1)
+        upstream, _, revision = ver.rpartition("-")
+        if not upstream:                  # no revision at all
+            upstream, revision = ver, "1"
+        elif not revision:
+            revision = "1"
+        if not revision[:1].isdigit():
+            revision = "1." + revision
+        pkgver = f"{epoch}:{upstream}" if epoch else upstream
+        return pkgver, revision
+    ver = meta["version"]
+    rel = meta.get("release") or "1"
+    if not rel[:1].isdigit():
+        rel = "1." + rel
+    epoch = meta.get("epoch")
+    return (f"{epoch}:{ver}" if epoch else ver), rel
+
+
+def deb_to_arch(name):
+    return ARCH_MAP.get(name.lower(), name.lower())
+
+
+# --------------------------------------------------------------- payload
+
+def unpack_payload(path, dest):
+    fmt = detect_format(path)
+    if fmt == "rpm":
+        run(["bsdtar", "-xf", path, "-C", dest])
+        return
+    tmp = tempfile.mkdtemp(prefix="fpkg-data-")
+    try:
+        run(["bsdtar", "-xf", path, "-C", tmp])
+        data = next((f for f in os.listdir(tmp) if f.startswith("data.tar")), None)
+        if not data:
+            die("в .deb нет data.tar — файл повреждён")
+        run(["bsdtar", "-xf", os.path.join(tmp, data), "-C", dest])
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def walk_files(root):
+    for dirpath, dirnames, filenames in os.walk(root):
+        for n in filenames:
+            p = os.path.join(dirpath, n)
+            if not os.path.islink(p):
+                yield p
+
+
+def is_elf(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read(4) == b"\x7fELF"
+    except OSError:
+        return False
+
+
+def needed_libs(path):
+    p = run(["readelf", "-d", path], check=False)
+    if p.returncode != 0:
+        return []
+    return re.findall(r"\(NEEDED\).*?\[([^\]]+)\]", p.stdout)
+
+
+def ldconfig_sonames():
+    out, names = set(), set()
+    p = run(["ldconfig", "-p"], check=False)
+    for line in p.stdout.splitlines():
+        m = re.search(r"^\s*(\S+)\s", line)
+        if m:
+            names.add(m.group(1))
+    return names
+
+
+def is_program(path):
+    """An executable, as opposed to a library the app may only load sometimes."""
+    return os.access(path, os.X_OK) and not re.search(r"\.so(\.[0-9]+)*$", os.path.basename(path))
+
+
+def check_libraries(root):
+    """Split the missing shared libraries into what stops the app and what doesn't.
+
+    A library a *program* needs and the system lacks means the thing won't
+    start. One that only some plugin inside the payload wants (Chrome's Qt5
+    shim, say) is a feature the app copes without, so it must not block.
+    """
+    system = ldconfig_sonames()
+    provided, needed = set(), {}
+    for p in walk_files(root):
+        provided.add(os.path.basename(p))
+        if not is_elf(p):
+            continue
+        blocking = is_program(p)
+        for lib in needed_libs(p):
+            seen = needed.get(lib)
+            if seen is None or (blocking and not seen[1]):
+                needed[lib] = (os.path.relpath(p, root)[:60], blocking)
+    hard, soft = {}, {}
+    for lib, (where, blocking) in needed.items():
+        if lib in system or lib in provided:
+            continue
+        (hard if blocking else soft)[lib] = where
+    return hard, soft
+
+
+def file_conflicts(root):
+    """{path: package} for payload files another package already owns."""
+    paths = ["/" + os.path.relpath(p, root) for p in walk_files(root)]
+    found = {}
+    step = 200
+    for i in range(0, len(paths), step):
+        chunk = paths[i:i + step]
+        p = run(["pacman", "-Qo", "--"] + chunk, check=False)
+        for line in p.stdout.splitlines():
+            if " is owned by " in line:
+                f, owner = line.split(" is owned by ", 1)
+            elif " принадлежит " in line:
+                f, owner = line.split(" принадлежит ", 1)
+            else:
+                continue
+            found.setdefault(f, owner.split()[0])
+    return found
+
+
+def pkg_name(meta):
+    return re.sub(r"[^A-Za-z0-9@._+-]", "-", meta["name"]).strip("-")
+
+
+def map_deps(meta):
+    """Arch names for the foreign dependencies that this system can resolve."""
+    cands = []
+    for d in meta["deps"]:
+        base = re.split(r"[\s(<>=,]", d, maxsplit=1)[0].strip().lower()
+        arch = DEP_HINTS.get(base)
+        if arch and arch not in cands:
+            cands.append(arch)
+    if not cands:
+        return []
+    p = run(["pacman", "-T"] + cands, check=False)   # prints the missing ones
+    missing = set(p.stdout.split())
+    return [c for c in cands if c not in missing]
+
+
+def build_package(meta, root, outdir):
+    """Turn the staged payload into a .pkg.tar.zst pacman will take."""
+    pkgver, pkgrel = arch_version(meta)
+    name = pkg_name(meta)
+    if not name:
+        die("у пакета нет имени")
+    arch = deb_to_arch(meta["arch"])
+    size = sum(os.path.getsize(p) for p in walk_files(root))
+
+    desc = (meta["summary"] or f"{name} (from a {meta['format']} package)").strip()
+    desc = " ".join(desc.split())[:200]
+    pkginfo = [
+        "# Generated by fpkg " + VERSION,
+        f"pkgname = {name}",
+        f"pkgbase = {name}",
+        f"pkgver = {pkgver}-{pkgrel}",
+        f"pkgdesc = {desc}",
+        f"url = {meta['url']}" if meta["url"] else None,
+        f"builddate = {int(time.time())}",
+        f"packager = fpkg <fpkg@localhost>",
+        f"size = {size}",
+        f"arch = {arch}",
+        f"license = {meta['license']}" if meta["license"] else "license = unknown",
+    ]
+    for dep in map_deps(meta):
+        pkginfo.append(f"depend = {dep}")
+    pkginfo = [l for l in pkginfo if l]
+
+    open(os.path.join(root, ".PKGINFO"), "w").write("\n".join(pkginfo) + "\n")
+
+    out = os.path.join(outdir, f"{name}-{pkgver.replace(':', '%3A')}-{pkgrel}-{arch}.pkg.tar.zst")
+    # Top-level entries, so directory trees (and empty folders) travel whole.
+    entries = [".PKGINFO"] + sorted(
+        n for n in os.listdir(root) if n != ".PKGINFO")
+    with open(out, "wb") as fh:
+        bsdtar = subprocess.Popen(["bsdtar", "--uid", "0", "--gid", "0",
+                                   "-cf", "-", *entries], cwd=root,
+                                  stdout=subprocess.PIPE)
+        zstd = subprocess.Popen(["zstd", "-q", "-19", "-T0"], stdin=bsdtar.stdout,
+                                stdout=fh)
+        bsdtar.stdout.close()
+        if zstd.wait() != 0 or bsdtar.wait() != 0:
+            die("не удалось сжать пакет")
+    return out, (name, pkgver, pkgrel, arch)
+
+
+# ------------------------------------------------------------- elevation
+
+# Never worth removing to make room for a foreign package.
+PROTECTED = {
+    "pacman", "glibc", "gcc-libs", "filesystem", "systemd", "bash", "coreutils",
+    "linux", "linux-lts", "omarchy", "sudo", "polkit", "dbus", "shadow",
+    "util-linux", "openssl", "zlib", "kmod", "hwdata", "pam", "libarchive",
+}
+
+
+def installed_version(name):
+    p = run(["pacman", "-Q", name], check=False)
+    if p.returncode != 0:
+        return None
+    parts = p.stdout.split()
+    return parts[1] if len(parts) > 1 else ""
+
+
+def vercmp(a, b):
+    """-1, 0 or 1, using pacman's own version comparison."""
+    p = run(["vercmp", a, b], check=False)
+    m = re.search(r"-?\d+", p.stdout or "")
+    if m:
+        return int(m.group())
+    return (a > b) - (a < b)
+
+
+def unowned_collisions(root, owned):
+    """Files already on disk that no package owns, so pacman would refuse them."""
+    out = []
+    for p in walk_files(root):
+        dst = "/" + os.path.relpath(p, root)
+        if dst in owned:
+            continue
+        if os.path.lexists(dst):
+            out.append(dst)
+    return sorted(out)
+
+
+def make_script(pkgpath, libs, remove, overwrite=()):
+    """One shell script for one password prompt: libs, then the old package, then ours."""
+    q = shlex.quote
+    lines = ["#!/bin/sh",
+             "# fpkg: доставить недостающие библиотеки, убрать мешающий пакет,",
+             "# затем поставить собранный пакет — одной транзакцией подряд.",
+             "set -u"]
+    if libs:
+        lines += [
+            "LIBS=" + q(" ".join(sorted(libs))),
+            'if [ -n "$LIBS" ]; then',
+            "  # База «какой файл в каком пакете» нужна, чтобы найти библиотеки.",
+            "  pacman -Fy >/dev/null 2>&1 || true",
+            '  add=""',
+            "  for lib in $LIBS; do",
+            '    p=$(pacman -Fq "$lib" 2>/dev/null | head -n1)',
+            '    [ -n "$p" ] && add="$add $p"',
+            "  done",
+            '  if [ -n "$add" ]; then pacman -S --needed --noconfirm $add; fi',
+            "fi",
+        ]
+    if remove:
+        lines += [
+            f"# Стоит тот же самый, но под другим именем пакета.",
+            f"pacman -R --noconfirm {q(remove)} || pacman -Rdd --noconfirm {q(remove)}",
+        ]
+    lines += [f"exec pacman -U --noconfirm"
+              + "".join(f" --overwrite {q(p)}" for p in overwrite)
+              + f" {q(pkgpath)}"]
+    return "\n".join(lines) + "\n"
+
+
+def run_privileged(script, reason):
+    path = os.path.join(tempfile.mkdtemp(prefix="fpkg-run-"), "run.sh")
+    with open(path, "w") as f:
+        f.write(script)
+    os.chmod(path, 0o700)
+    if os.geteuid() == 0:
+        return run(["sh", path], check=False)
+    if sys.stdin.isatty() and os.path.exists("/dev/tty") and "--json" not in sys.argv:
+        return run(["sudo", "sh", path], check=False, capture=False)
+    subprocess.run(["omarchy-shell", "-q", "omarchy.polkit", "expect",
+                    "sh " + path, reason],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return run(["pkexec", "sh", path], check=False)
+
+
+# ------------------------------------------------------------- appimage
+
+def appimage_slug(path):
+    base = os.path.basename(path)
+    for suffix in (".AppImage", ".appimage"):
+        if base.endswith(suffix):
+            base = base[: -len(suffix)]
+    return re.sub(r"[^A-Za-z0-9._+-]", "-", base).strip("-").lower() or "appimage"
+
+
+def appimage_extract(ai, pattern, workdir):
+    """One glob out of the image; the runtime takes a single prefix per run."""
+    d = tempfile.mkdtemp(dir=workdir)
+    subprocess.run([ai, "--appimage-extract", pattern], cwd=d,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                   env=dict(os.environ, LC_ALL="C"))
+    root = os.path.join(d, "squashfs-root")
+    if not os.path.isdir(root):
+        return []
+    return [os.path.join(dp, n) for dp, _, ns in os.walk(root) for n in ns]
+
+
+def appimage_desktop(ai, workdir):
+    """The .desktop the image carries: its Name, Exec, Icon and comment."""
+    cands = []
+    for pattern in ("*.desktop", "usr/share/applications/*.desktop"):
+        cands += [p for p in appimage_extract(ai, pattern, workdir)
+                  if p.endswith(".desktop")]
+    for p in cands:
+        entry = {}
+        try:
+            for line in open(p, encoding="utf-8", errors="replace"):
+                line = line.strip()
+                if line.startswith("[") or "=" not in line or line.startswith("#"):
+                    continue
+                k, v = line.split("=", 1)
+                entry.setdefault(k.strip(), v.strip())
+        except OSError:
+            continue
+        if entry.get("Name") and entry.get("Exec"):
+            return entry
+    return {}
+
+
+def appimage_icon(ai, workdir, want):
+    """An icon file the image carries, preferring the one its .desktop names."""
+    found = []
+    for pattern in (".DirIcon", "*.png", "*.svg"):
+        found += [p for p in appimage_extract(ai, pattern, workdir)
+                  if p.lower().endswith((".png", ".svg", ".xpm"))]
+    if not found:
+        return None
+    want = (want or "").lower()
+    for p in found:
+        if want and os.path.splitext(os.path.basename(p))[0].lower() == want:
+            return p
+    for p in found:
+        if os.path.basename(p) == ".DirIcon":
+            return p
+    return found[0]
+
+
+def same_bytes(a, b):
+    if os.path.getsize(a) != os.path.getsize(b):
+        return False
+    with open(a, "rb") as f1, open(b, "rb") as f2:
+        while True:
+            c1, c2 = f1.read(1 << 20), f2.read(1 << 20)
+            if c1 != c2:
+                return False
+            if not c1:
+                return True
+
+
+def appdirs():
+    data = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    return {
+        "bin": os.path.expanduser("~/.local/bin"),
+        "apps": os.path.join(data, "applications"),
+        "icons": os.path.join(data, "icons", "hicolor", "256x256", "apps"),
+    }
+
+
+def refresh_menus():
+    d = appdirs()
+    for cmd in (["update-desktop-database", d["apps"]],
+                ["gtk-update-icon-cache", "-f", "-t",
+                 os.path.join(d["icons"], "..", "..", "..")]):
+        if shutil.which(cmd[0]):
+            subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def install_appimage(path, opts):
+    """Copy the image into ~/.local/bin and give it a menu entry. No root."""
+    d = appdirs()
+    slug = appimage_slug(path)
+    dest = os.path.join(d["bin"], os.path.basename(path))
+
+    if os.path.isfile(dest) and same_bytes(path, dest) and not opts.get("force"):
+        note = f"{slug} уже установлен в {dest} — делать нечего"
+        say(note)
+        return {"ok": True, "notice": note, "package": slug}
+
+    work = tempfile.mkdtemp(prefix="fpkg-ai-")
+    try:
+        # The image has to be executable before its runtime will unpack itself.
+        tmpbin = os.path.join(work, "app.AppImage")
+        shutil.copy2(path, tmpbin)
+        os.chmod(tmpbin, 0o755)
+
+        entry = appimage_desktop(tmpbin, work)
+        name = entry.get("Name") or slug.replace("-", " ").title()
+        icon_src = appimage_icon(tmpbin, work, entry.get("Icon"))
+
+        if opts.get("dry_run"):
+            say(f"{name}: можно ставить как AppImage")
+            say(f"  в {dest}")
+            say(f"  ярлык: {os.path.join(d['apps'], slug + '.desktop')}")
+            if icon_src:
+                say("  иконка из образа")
+            return {"ok": True, "notice": f"{name}: можно ставить"}
+
+        os.makedirs(d["bin"], exist_ok=True)
+        os.makedirs(d["apps"], exist_ok=True)
+        shutil.copy2(path, dest)
+        os.chmod(dest, 0o755)
+
+        icon_name = slug
+        if icon_src:
+            os.makedirs(d["icons"], exist_ok=True)
+            ext = os.path.splitext(icon_src)[1].lower()
+            icon_path = os.path.join(d["icons"], icon_name + ext)
+            shutil.copy2(icon_src, icon_path)
+            os.chmod(icon_path, 0o644)
+
+        exec_line = entry.get("Exec", "").strip()
+        if exec_line:
+            # Keep the image's own arguments, but point at where we put it.
+            parts = exec_line.split()
+            rest = " ".join(parts[1:])
+            exec_line = shlex.quote(dest) + ((" " + rest) if rest else "")
+        else:
+            exec_line = shlex.quote(dest) + " %U"
+
+        lines = ["[Desktop Entry]", "Type=Application", f"Name={name}"]
+        if entry.get("Comment"):
+            lines.append(f"Comment={entry['Comment']}")
+        lines += [f"Exec={exec_line}", f"Icon={icon_name}"]
+        if entry.get("Categories"):
+            lines.append(f"Categories={entry['Categories']}")
+        if entry.get("Terminal", "").lower() == "true":
+            lines.append("Terminal=true")
+        lines += [f"Path={os.path.expanduser('~')}",
+                  "StartupNotify=true", f"X-Fpkg-Source={path}"]
+        desktop_path = os.path.join(d["apps"], slug + ".desktop")
+        with open(desktop_path, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+        os.chmod(desktop_path, 0o644)
+        refresh_menus()
+
+        note = f"{name} установлен в {dest}, ярлык — в меню приложений"
+        say(note)
+        return {"ok": True, "notice": note, "package": slug}
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def remove_appimage(target):
+    d = appdirs()
+    base = os.path.basename(target.rstrip("/"))
+    slug = appimage_slug(base) if base.endswith((".AppImage", ".appimage")) else base
+    gone = []
+    for p in (os.path.join(d["bin"], base if base.endswith((".AppImage", ".appimage")) else slug),
+              os.path.join(d["apps"], slug + ".desktop")):
+        if os.path.exists(p):
+            os.unlink(p)
+            gone.append(p)
+    for ext in (".png", ".svg", ".xpm"):
+        p = os.path.join(d["icons"], slug + ext)
+        if os.path.exists(p):
+            os.unlink(p)
+            gone.append(p)
+    if not gone:
+        die(f"{target}: не нашёл такой AppImage в ~/.local/bin или его ярлык")
+    refresh_menus()
+    say("удалено: " + ", ".join(gone))
+
+
+# ---------------------------------------------------------------- cmds
+
+def inspect_appimage(path):
+    d = appdirs()
+    dest = os.path.join(d["bin"], os.path.basename(path))
+    print(f"{os.path.basename(path)}  [AppImage]")
+    print(f"  файл      {os.path.abspath(path)} ({human(os.path.getsize(path))})")
+    work = tempfile.mkdtemp(prefix="fpkg-ai-")
+    try:
+        tmpbin = os.path.join(work, "app.AppImage")
+        shutil.copy2(path, tmpbin)
+        os.chmod(tmpbin, 0o755)
+        entry = appimage_desktop(tmpbin, work)
+        icon = appimage_icon(tmpbin, work, entry.get("Icon"))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    if entry:
+        print(f"  имя       {entry.get('Name', '—')}")
+        print(f"  запуск    {entry.get('Exec', '—')}")
+        if entry.get("Comment"):
+            print(f"  описание  {entry['Comment']}")
+    else:
+        print("  имя       не нашлось .desktop внутри образа")
+    print(f"  иконка    {'есть' if icon else 'нет'}")
+    print(f"  поставится в {dest}{' (уже стоит)' if os.path.exists(dest) else ''}")
+    print("  root-права не нужны: это ~/.local/bin и ярлык в ~/.local/share/applications")
+
+
+def cmd_inspect(args):
+    files = [a for a in args if not a.startswith("-")]
+    if not files:
+        die("укажите файл: fpkg inspect ./pkg.deb", 2)
+    for path in files:
+        if detect_format(path) == "appimage":
+            inspect_appimage(path)
+            continue
+        meta = read_meta(path)
+        pkgver, pkgrel = arch_version(meta)
+        print(f"{meta['name']}  {pkgver}-{pkgrel}  [{deb_to_arch(meta['arch'])}]")
+        print(f"  файл      {meta['path']} ({human(meta['filesize'])})")
+        print(f"  формат    {meta['format']}")
+        if meta["summary"]:
+            print(f"  описание  {meta['summary']}")
+        if meta["url"]:
+            print(f"  сайт      {meta['url']}")
+        if meta["deps"]:
+            print(f"  зависит   {', '.join(meta['deps'][:12])}"
+                  + (" …" if len(meta["deps"]) > 12 else ""))
+        if meta["scripts"]:
+            print(f"  скрипты   {', '.join(meta['scripts'])} (не выполняются)")
+        root = tempfile.mkdtemp(prefix="fpkg-insp-")
+        try:
+            unpack_payload(path, root)
+            n = sum(1 for _ in walk_files(root))
+            print(f"  файлов    {n}")
+            hard, soft = check_libraries(root)
+            if hard:
+                print("  не запустится: не хватает библиотек")
+                for lib, where in list(hard.items())[:15]:
+                    print(f"    {lib}  (нужна {where})")
+            else:
+                print("  библиотеки для запуска на месте")
+            if soft:
+                print("  необязательное: " + ", ".join(list(soft)[:8]))
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+
+def cmd_extract(args):
+    files = [a for a in args if not a.startswith("-")]
+    if not files:
+        die("укажите файл: fpkg extract ./pkg.deb [папка]", 2)
+    src = files[0]
+    dest = files[1] if len(files) > 1 else \
+        os.path.splitext(os.path.basename(src))[0] + ".d"
+    os.makedirs(dest, exist_ok=True)
+    unpack_payload(src, dest)
+    print(f"распаковано в {os.path.abspath(dest)}")
+
+
+def install_one(path, opts):
+    meta = read_meta(path)
+    name = pkg_name(meta)
+    pkgver, pkgrel = arch_version(meta)
+    mine = f"{pkgver}-{pkgrel}"
+    label = f"{meta['name']} {meta['version']}"
+
+    arch = deb_to_arch(meta["arch"])
+    machine = os.uname().machine
+    if arch != "any" and arch != machine and not opts["force"]:
+        die(f"{label}: собран под {arch}, а эта машина {machine}. "
+            f"Такой пакет тут не запустится.")
+
+    workdir = tempfile.mkdtemp(prefix="fpkg-build-")
+    root = os.path.join(workdir, "pkg")
+    outdir = os.path.join(workdir, "out")
+    os.makedirs(root)
+    os.makedirs(outdir)
+    try:
+        unpack_payload(path, root)
+        hard, soft = check_libraries(root)
+        total = sum(1 for _ in walk_files(root))
+        size = sum(os.path.getsize(p) for p in walk_files(root))
+
+        # Something already on disk under another name: the same program in a
+        # different wrapping (Chrome from the AUR against Google's own .deb).
+        conflicts = file_conflicts(root)
+        foreign = {p: o for p, o in conflicts.items() if o != name}
+        remove = None
+        if foreign and not opts["force"]:
+            owners = sorted(set(foreign.values()))
+            if len(owners) > 1:
+                listing = "\n".join(f"  {p}  ← {o}" for p, o in list(foreign.items())[:10])
+                die(f"{label}: файлы принадлежат нескольким пакетам сразу, наугад "
+                    f"убирать их нельзя:\n{listing}")
+            owner = owners[0]
+            # The same product in another wrapping: either the names line up
+            # (google-chrome against google-chrome-stable) or the payload really
+            # is the same set of files. One shared file in a two-file package
+            # proves nothing, hence the size floor.
+            overlap = len(foreign) / max(total, 1)
+            same_app = (owner.startswith(name) or name.startswith(owner)
+                        or (overlap >= 0.5 and total >= 10))
+            if not same_app or owner in PROTECTED:
+                listing = "\n".join(f"  {p}" for p in list(foreign)[:10])
+                die(f"{label}: эти файлы принадлежат пакету {owner}, это не тот же "
+                    f"самый продукт — убирать его сам не буду:\n{listing}\n"
+                    f"Разберитесь вручную или поставьте с --force.")
+            have = installed_version(owner)
+            if have:
+                order = vercmp(have, mine)
+                if order == 0:
+                    note = f"{name} {mine} уже установлен как пакет {owner} — делать нечего"
+                    say(note)
+                    return {"ok": True, "notice": note, "package": owner}
+                if order > 0:
+                    die(f"{label}: в системе уже стоит более новый {owner} {have}, "
+                        f"архив старее — ставить поверх нечего.")
+            remove = owner
+
+        # Leftovers from a manual install: pacman refuses files it does not own,
+        # so those exact paths get --overwrite.
+        stray = [] if opts["force"] else unowned_collisions(root, set(conflicts))
+
+        if opts["dry_run"]:
+            say(f"{label}: можно ставить"
+                f"{' (заменит установленную версию)' if installed_version(name) else ''}")
+            say(f"  файлов: {total}, размер: {human(size)}")
+            if remove:
+                say(f"  уберёт пакет {remove} — это тот же продукт под другим именем")
+            if hard:
+                say("  доставит библиотеки: " + ", ".join(sorted(hard)[:8]))
+            if soft:
+                say("  необязательные, скорее всего пропустит: "
+                    + ", ".join(sorted(soft)[:6]))
+            if stray:
+                say(f"  перезапишет {len(stray)} файлов, которые лежат на диске без пакета")
+            if meta["scripts"]:
+                say(f"  скрипты пакета не выполняются: {', '.join(meta['scripts'])}")
+            return {"ok": True, "notice": f"{label}: можно ставить"}
+
+        pkg, (name, pkgver, pkgrel, parch) = build_package(meta, root, outdir)
+        if opts["keep"]:
+            keepdir = os.path.expanduser("~/Downloads")
+            os.makedirs(keepdir, exist_ok=True)
+            shutil.copy2(pkg, keepdir)
+            say(f"  пакет сохранён: {os.path.join(keepdir, os.path.basename(pkg))}")
+
+        libs = set() if opts["force"] else set(hard)
+        reason = f"fpkg устанавливает {meta['name']} {meta['version']}"
+        if libs:
+            reason = f"fpkg доставит {len(libs)} библиотек и установит {meta['name']}"
+        res = run_privileged(make_script(pkg, libs, remove, stray), reason)
+        if res.returncode != 0:
+            tail = " ".join((res.stdout or "").splitlines()[-6:])
+            die(f"{label}: install не удался: {tail}")
+
+        got = installed_version(name)
+        if not got:
+            die(f"{label}: pacman сообщил об успехе, но пакета в системе нет")
+
+        note = f"{name} {got} установлен"
+        if remove:
+            note = f"{name} {got} установлен вместо пакета {remove}"
+        if libs:
+            now = ldconfig_sonames()
+            left = [l for l in libs if l not in now]
+            if left:
+                note += f". Не нашлось в репозиториях: {', '.join(sorted(left)[:4])}"
+            else:
+                note += ". Недостающие библиотеки доставлены"
+        say(note)
+        return {"ok": True, "notice": note, "package": name}
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+
+
+def cmd_install(args):
+    opts = {"force": "--force" in args, "dry_run": "--dry-run" in args,
+            "keep": "--keep" in args, "json": "--json" in args}
+    files = [a for a in args if not a.startswith("-")]
+    if not files:
+        die("укажите файл: fpkg install ./pkg.deb", 2)
+    results = []
+    for path in files:
+        if not os.path.isfile(path):
+            die(f"нет файла: {path}")
+        if detect_format(path) == "appimage":
+            results.append(install_appimage(path, opts))
+        else:
+            results.append(install_one(path, opts))
+    if opts["json"]:
+        if len(results) == 1:
+            print(json.dumps(results[0], ensure_ascii=False))
+        else:
+            print(json.dumps({"notice": f"Установлено пакетов: {len(results)}"},
+                             ensure_ascii=False))
+
+
+def usage():
+    print(f"""{PROG} {VERSION} — установка .deb, .rpm и AppImage в Arch Linux
+
+  {PROG} install [--dry-run] [--force] [--keep] [--json] ФАЙЛ...
+      .deb и .rpm: собирает настоящий pacman-пакет и ставит его. Сам
+      доставляет недостающие библиотеки из репозиториев и сам убирает
+      тот же продукт, если он стоит под другим именем пакета.
+      Всё это — одна транзакция и один запрос пароля.
+      AppImage: кладёт в ~/.local/bin и делает ярлык в меню, без пароля.
+
+  {PROG} inspect ФАЙЛ
+      Метаданные, число файлов, недостающие библиотеки.
+
+  {PROG} extract ФАЙЛ [ПАПКА]
+      Просто распаковать, ничего не устанавливая.
+
+  {PROG} remove ИМЯ
+      Убрать поставленный AppImage: файл, ярлык и иконку.
+      Пакеты .deb/.rpm удаляются обычным pacman -R.
+
+  --dry-run   показать план, ничего не меняя
+  --force     ничего не проверять и не доставлять, ставить как есть
+  --keep      копировать собранный пакет в ~/Downloads
+  --json      вывод для плагина Folio
+""")
+
+
+def main():
+    if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help", "help"):
+        usage()
+        sys.exit(0 if len(sys.argv) > 1 else 2)
+    cmd, args = sys.argv[1], sys.argv[2:]
+    if cmd in ("version", "--version", "-V"):
+        print(f"{PROG} {VERSION}")
+    elif cmd in ("install", "i", "add"):
+        cmd_install(args)
+    elif cmd in ("inspect", "show", "info"):
+        cmd_inspect(args)
+    elif cmd in ("extract", "x"):
+        cmd_extract(args)
+    elif cmd in ("remove", "rm", "uninstall"):
+        if not args:
+            die("укажите имя: fpkg remove MyApp.AppImage", 2)
+        remove_appimage(args[0])
+    else:
+        die(f"неизвестная команда: {cmd} (см. {PROG} --help)", 2)
+
+
+if __name__ == "__main__":
+    main()

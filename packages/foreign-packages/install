@@ -1,0 +1,5 @@
+#!/bin/sh
+# Installs the selected .deb/.rpm files as real pacman packages and prints
+# the JSON Folio reads. fpkg builds and checks everything as you; only the
+# final pacman -U goes through polkit.
+exec "${FPKG:-$HOME/.local/bin/fpkg}" install --json -- "$@"

@@ -6,7 +6,7 @@ set -euo pipefail
 
 repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
-components=(chrome code telegram tailscale libreoffice papers webapps cryptopro hiddify autoscroll default-browser microscope printer hex)
+components=(chrome code telegram tailscale libreoffice papers webapps cryptopro hiddify autoscroll default-browser microscope printer hex packages)
 
 usage() {
   cat <<'EOF'
@@ -29,6 +29,7 @@ usage() {
   microscope       Микроскоп H1600: просмотр, запись, фото
   printer          Печать и сканирование (CUPS, sane-airscan, Simple Scan)
   hex              Hex: диктовка на русском (GigaAM v3)
+  packages         Пакеты .deb, .rpm и AppImage правой кнопкой (Folio)
 EOF
 }
 
@@ -149,6 +150,10 @@ install_hex() {
   bash "$repo_dir/install-hex.sh"
 }
 
+install_packages() {
+  bash "$repo_dir/install-packages.sh"
+}
+
 install_default_browser() {
   require xdg-settings
   if ! env -u BROWSER xdg-settings set default-web-browser google-chrome.desktop ||
@@ -170,7 +175,7 @@ fi
 for component in "${selected[@]}"; do
   case $component in
     -h|--help) usage; exit 0 ;;
-    chrome|code|telegram|tailscale|libreoffice|papers|webapps|cryptopro|hiddify|autoscroll|default-browser|microscope|printer|hex) ;;
+    chrome|code|telegram|tailscale|libreoffice|papers|webapps|cryptopro|hiddify|autoscroll|default-browser|microscope|printer|hex|packages) ;;
     *) usage >&2; die "Неизвестный компонент: $component" ;;
   esac
 done
