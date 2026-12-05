@@ -19,7 +19,7 @@
 пункта пишется подряд: первая цифра — блок, остальные — пункт.
 
 ```
-1. ПРОГРАММЫ      11, 12, … 111
+1. ПРОГРАММЫ      11, 12, … 112
 2. ПЛАГИНЫ        21, 22
 3. НАСТРОЙКИ      31, 32, 33
 4. ОБОРУДОВАНИЕ   41
@@ -87,7 +87,8 @@
 ```bash
 bash -n addons-menu.sh install-all.sh install-plugin.sh \
         install-mouse.sh install-no-gaps.sh install-sound-boost.sh \
-        install-keyboard.sh restore-desktop.sh install-miner.sh miner/*.sh printer/*.sh install-hex.sh
+        install-keyboard.sh restore-desktop.sh install-miner.sh miner/*.sh printer/*.sh install-hex.sh \
+        install-packages.sh packages/foreign-packages/install
 bash addons-menu.sh --list
 bash addons-menu.sh --run 99     # должен вернуть код 2 и объяснить ошибку
 ```
@@ -179,6 +180,41 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
   ставится даже если приложение поставить не удалось, чтобы её можно было
   открыть и доустановить Hiddify из неё.
 
+## Пакеты .deb, .rpm и AppImage
+
+- Пункт 112 вызывает `install-packages.sh`: ставит `fpkg` в `~/.local/bin` и
+  плагин `packages/foreign-packages` в
+  `${XDG_DATA_HOME:-$HOME/.local/share}/folio/plugins/`. Для AppImage root не
+  нужен; для `.deb`/`.rpm` пароль спрашивается один раз — `pkexec` из Folio,
+  `sudo` из терминала.
+- Если `folio` не установлен, установщик ставит его из репозитория Omarchy и
+  назначает файловым менеджером по умолчанию
+  (`xdg-mime default folio.desktop inode/directory`), сохранив копию
+  `~/.config/mimeapps.list`. Без Folio плагину негде жить, поэтому это часть
+  установки, а не отдельный пункт.
+- `packages/fpkg` — единственная копия инструмента, правь её, а не
+  `~/.local/bin/fpkg`. Установленная копия обновляется повторным запуском
+  установщика: он сравнивает файлы через `cmp` и печатает «уже последняя
+  версия».
+- `.deb`/`.rpm` распаковываются и собираются в `*.pkg.tar.zst`, который
+  ставится `pacman -U` — поэтому удаляется через `pacman -R`, без мусора в
+  `/usr`. AppImage переносится в `~/.local/bin`, ярлык пишется в
+  `~/.local/share/applications`, иконка — в hicolor-каталог её реального
+  размера.
+- Root-операции идут одним сгенерированным скриптом: доставить недостающие
+  библиотеки (`pacman -Fy`, `pacman -Fq`, `pacman -S`), убрать пакет с тем же
+  продуктом, поставить свой. Не добавляй туда ничего, что не относится к
+  установке.
+- Иконки в образах часто лежат симлинками внутрь `usr/share/icons`; такая
+  ссылка обязана раскрываться (цель доставляется отдельным извлечением), а
+  ошибка с иконкой — только предупреждение, установка не падает.
+- «Уже установлен» = образ **и** ярлык на месте; недоделанная установка
+  дозавершается повторным запуском.
+- Плагин Folio — не shell-плагин Omarchy: это `manifest.json` и команда в
+  каталоге плагинов Folio, не путать с `plugins.tsv` и `install-plugin.sh`.
+  `omarchy plugin update` обновляет сам аддон, а файлы плагина Folio
+  переустанавливаются пунктом 112.
+
 ## Версии и релиз
 
 - `manifest.json` — версия аддона. Меняется при любом видимом для
@@ -210,6 +246,9 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
 | `printer/pin.sh` | PIN веб-интерфейса: локальный файл `600`, не в git |
 | `printer/ews-proxy.py` | Локальный прокси, подставляющий `admin` + PIN |
 | `install-hex.sh` | Hex: диктовка с русской моделью GigaAM v3 |
+| `install-packages.sh` | `fpkg` и плагин Folio: `.deb`, `.rpm`, AppImage правой кнопкой |
+| `packages/fpkg` | Инструмент `fpkg`: сборка pacman-пакета, проверки, установка |
+| `packages/foreign-packages/` | Плагин Folio: манифест, команда, иконка, ru/en |
 | `restore-desktop.sh` | Снимок рабочего стола, профиль вентиляторов |
 | `desktop/` | Снимок конфигов, плагинов и закреплённые ревизии |
 | `manifest.json` | Манифест плагина и версия |
