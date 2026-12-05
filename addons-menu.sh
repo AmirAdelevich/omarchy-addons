@@ -38,6 +38,7 @@ item "Hiddify: приложение и панель в баре" "program:hiddif
 item "Майнер Kryptex (SRBMiner)" "program:miner"
 item "Hex: диктовка на русском (GigaAM v3)" "program:hex"
 item "Пакеты .deb, .rpm и AppImage: правой кнопкой (Folio)" "program:packages"
+item "Обновить всё: аддон, плагины, программы и настройки" "update:all"
 
 # 2. ПЛАГИНЫ
 section "ПЛАГИНЫ"
@@ -80,6 +81,7 @@ run() {
     program:hex) bash "$repo/install-hex.sh" ;;
     program:packages) bash "$repo/install-packages.sh" ;;
     program:*) bash "$repo/install-all.sh" "${1#program:}" ;;
+    update:all) bash "$repo/update-all.sh" ;;
     plugin:*) bash "$repo/install-plugin.sh" "${1#plugin:}" ;;
     setting:mouse) bash "$repo/install-mouse.sh" ;;
     setting:nogaps) bash "$repo/install-no-gaps.sh" ;;
