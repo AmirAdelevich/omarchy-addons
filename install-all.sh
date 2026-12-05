@@ -6,7 +6,7 @@ set -euo pipefail
 
 repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
-components=(chrome code telegram tailscale libreoffice papers webapps cryptopro hiddify autoscroll default-browser microscope printer hex packages)
+components=(chrome code telegram tailscale libreoffice papers webapps cryptopro hiddify autoscroll default-browser microscope printer hex packages imager)
 
 usage() {
   cat <<'EOF'
@@ -30,6 +30,7 @@ usage() {
   printer          Печать и сканирование (CUPS, sane-airscan, Simple Scan)
   hex              Hex: диктовка на русском (GigaAM v3)
   packages         Пакеты .deb, .rpm и AppImage правой кнопкой (Folio)
+  imager           Raspberry Pi Imager: запись SD-карт
 EOF
 }
 
@@ -154,6 +155,10 @@ install_packages() {
   bash "$repo_dir/install-packages.sh"
 }
 
+install_imager() {
+  bash "$repo_dir/install-imager.sh"
+}
+
 install_default_browser() {
   require xdg-settings
   if ! env -u BROWSER xdg-settings set default-web-browser google-chrome.desktop ||
@@ -175,7 +180,7 @@ fi
 for component in "${selected[@]}"; do
   case $component in
     -h|--help) usage; exit 0 ;;
-    chrome|code|telegram|tailscale|libreoffice|papers|webapps|cryptopro|hiddify|autoscroll|default-browser|microscope|printer|hex|packages) ;;
+    chrome|code|telegram|tailscale|libreoffice|papers|webapps|cryptopro|hiddify|autoscroll|default-browser|microscope|printer|hex|packages|imager) ;;
     *) usage >&2; die "Неизвестный компонент: $component" ;;
   esac
 done

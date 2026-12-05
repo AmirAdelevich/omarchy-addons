@@ -88,7 +88,7 @@
 bash -n addons-menu.sh install-all.sh install-plugin.sh \
         install-mouse.sh install-no-gaps.sh install-sound-boost.sh \
         install-keyboard.sh restore-desktop.sh install-miner.sh miner/*.sh printer/*.sh install-hex.sh \
-        install-packages.sh packages/foreign-packages/install
+        install-packages.sh install-imager.sh packages/foreign-packages/install imager/launcher.sh
 bash addons-menu.sh --list
 bash addons-menu.sh --run 99     # должен вернуть код 2 и объяснить ошибку
 ```
@@ -215,6 +215,22 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
   `omarchy plugin update` обновляет сам аддон, а файлы плагина Folio
   переустанавливаются пунктом 112.
 
+## Raspberry Pi Imager
+
+- Пункт 114 вызывает `install-imager.sh`: кладёт закреплённый
+  `imager/imager_2.0.12_amd64.AppImage` в `~/.local/bin` как
+  `imager_2.0.12_amd64.AppImage.real`, рядом — обёртку `imager/launcher.sh`
+  под именем `imager_2.0.12_amd64.AppImage`, иконку и ярлык. Root не нужен.
+- Обёртка обязательна. AppImage сам поднимает права через
+  `pkexec --disable-internal-agent <образ>`, а pkexec не передаёт
+  `WAYLAND_DISPLAY`: без обёртки Qt берёт `xcb`, не подключается к XWayland и
+  приложение падает с SIGABRT в Wayland-сессии. Не заменяй обёртку сырым
+  AppImage и не убирай из неё `QT_QPA_PLATFORM=wayland`.
+- Версия образа закреплена в имени файла. При обновлении Imager меняй образ,
+  иконку, `slug` в установщике и имя файла в этом разделе одним коммитом.
+- `--remove` убирает образ, обёртку, ярлык и иконку; настройки в
+  `~/.config/Raspberry Pi` остаются.
+
 ## Версии и релиз
 
 - `manifest.json` — версия аддона. Меняется при любом видимом для
@@ -247,6 +263,8 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
 | `printer/ews-proxy.py` | Локальный прокси, подставляющий `admin` + PIN |
 | `install-hex.sh` | Hex: диктовка с русской моделью GigaAM v3 |
 | `install-packages.sh` | `fpkg` и плагин Folio: `.deb`, `.rpm`, AppImage правой кнопкой |
+| `install-imager.sh` | Raspberry Pi Imager: AppImage и обёртка для Wayland |
+| `imager/` | Закреплённый AppImage, иконка и launcher |
 | `packages/fpkg` | Инструмент `fpkg`: сборка pacman-пакета, проверки, установка |
 | `packages/foreign-packages/` | Плагин Folio: манифест, команда, иконка, ru/en |
 | `restore-desktop.sh` | Снимок рабочего стола, профиль вентиляторов |

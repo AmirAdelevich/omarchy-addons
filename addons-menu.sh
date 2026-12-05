@@ -39,6 +39,7 @@ item "Майнер Kryptex (SRBMiner)" "program:miner"
 item "Hex: диктовка на русском (GigaAM v3)" "program:hex"
 item "Пакеты .deb, .rpm и AppImage: правой кнопкой (Folio)" "program:packages"
 item "Обновить всё: аддон, плагины, программы и настройки" "update:all"
+item "Raspberry Pi Imager: запись SD-карт" "program:imager"
 
 # 2. ПЛАГИНЫ
 section "ПЛАГИНЫ"
@@ -80,6 +81,7 @@ run() {
     program:miner) bash "$repo/install-miner.sh" ;;
     program:hex) bash "$repo/install-hex.sh" ;;
     program:packages) bash "$repo/install-packages.sh" ;;
+    program:imager) bash "$repo/install-imager.sh" ;;
     program:*) bash "$repo/install-all.sh" "${1#program:}" ;;
     update:all) bash "$repo/update-all.sh" ;;
     plugin:*) bash "$repo/install-plugin.sh" "${1#plugin:}" ;;
