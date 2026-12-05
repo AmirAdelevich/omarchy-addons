@@ -10,6 +10,40 @@ omarchy plugin add https://github.com/AmirAdelevich/omarchy-addons.git --enable
 
 Нажми значок пакета в верхней панели. Первая цифра номера — блок, остальные — пункт внутри блока. Например, `111 21 33` поставит Chrome браузером по умолчанию, плагин Fans и усиление звука. Несколько номеров пишутся через пробел или запятую.
 
+### Как обновить установленный комплект
+
+Три способа, любой можно повторять сколько угодно — установщики идемпотентны:
+
+```bash
+# 1. Из бара: пункт 113 «Обновить всё: аддон, плагины, программы и настройки»
+
+# 2. То же самое одной командой
+bash ~/.config/omarchy/plugins/io.github.amiradelevich.omarchy-addons/update-all.sh
+
+# 3. Только сам аддон, без обновления системы
+omarchy plugin update io.github.amiradelevich.omarchy-addons --yes
+```
+
+Проверить, что стоит и не отстало ли:
+
+```bash
+bash ~/.config/omarchy/plugins/io.github.amiradelevich.omarchy-addons/update-all.sh status
+grep '"version"' ~/.config/omarchy/plugins/io.github.amiradelevich.omarchy-addons/manifest.json
+```
+
+Пункты меню и установщики — обычные скрипты, они подхватываются сразу. А вот QML-код виджета не перезагружается на лету: если обновился сам виджет в баре, выполни `omarchy restart shell`.
+
+Откат на предыдущую версию — как в любом git-репозитории:
+
+```bash
+cd ~/.config/omarchy/plugins/io.github.amiradelevich.omarchy-addons
+git log --oneline -10              # выбрать нужный коммит
+git reset --hard <коммит>
+omarchy restart shell
+```
+
+Вернуться на свежую версию — снова пункт 113 или `omarchy plugin update io.github.amiradelevich.omarchy-addons --yes`.
+
 **1. Программы**
 
 11. Google Chrome (AUR).
