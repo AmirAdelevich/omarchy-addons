@@ -62,6 +62,7 @@ item "Автозапуск Google Chrome и Hermes Agent" "setting:runtime-autos
 item "Клавиатура: раскладка на Left Alt + Left Shift" "setting:keyboard"
 item "GitHub: вход, SSH-ключ для git и подпись коммитов" "setting:github"
 item "Почта: подключить Яндекс и Gmail (himalaya)" "setting:mail"
+item "Bluetooth-наушники: качественный звук (A2DP)" "setting:bt-audio"
 
 # 4. ОБОРУДОВАНИЕ
 section "ОБОРУДОВАНИЕ"
@@ -95,6 +96,7 @@ run() {
     setting:keyboard) bash "$repo/install-keyboard.sh" ;;
     setting:github) bash "$repo/install-github.sh" ;;
     setting:mail) bash "$repo/install-mail.sh" ;;
+    setting:bt-audio) bash "$repo/install-bt-audio.sh" ;;
     hardware:fans) bash "$repo/restore-desktop.sh" --fan-only ;;
     hardware:microscope) bash "$repo/install-all.sh" microscope ;;
     hardware:printer) bash "$repo/printer/install.sh" ;;
@@ -147,7 +149,7 @@ print_menu() {
     n=$((n + 1))
     printf '   %d%d. %s\n' "$((s + 1))" "$n" "${items_label[i]}"
   done
-  printf '\nПиши блок и пункт подряд: 21 — плагин Fans, 34 — прокрутка колёсиком, 36 — TRIM, 43 — принтер и сканер.\n'
+  printf '\nПиши блок и пункт подряд: 21 — плагин Fans, 34 — прокрутка колёсиком, 311 — звук в Bluetooth-наушниках, 43 — принтер и сканер.\n'
   printf 'Можно и через точку: 2.1, 3.5. Пункты блока 1, а также 34 и 35 ставят только выбранное.\n'
   printf 'Пункт 51 заменяет настройки и сохраняет резервную копию.\n'
   printf 'Для пакетов и системных настроек может понадобиться sudo.\n'

@@ -82,6 +82,7 @@ omarchy restart shell
 38. Клавиатура: раскладка переключается только Left Alt + Left Shift.
 39. GitHub: вход в аккаунт, SSH-ключ для git и подпись коммитов.
 310. Почта: подключить Яндекс и Gmail (`himalaya`), пароль приложения — в keyring.
+311. Bluetooth-наушники: перевести в A2DP, вернуть качественный звук (см. раздел ниже).
 
 **4. Оборудование**
 
@@ -548,6 +549,32 @@ bash install-sound-boost.sh --remove
 ```
 
 Файлы аддона: `~/.config/pipewire/loudness-boost.conf`, `~/.config/pipewire/loudness-boost.conf.d/90-boost.conf` и служба `~/.config/systemd/user/loudness-boost.service`.
+
+## Звук в Bluetooth-наушниках
+
+Наушники звучат как телефонная трубка, когда карта Bluetooth сидит в профиле гарнитуры HFP (`headset-head-unit`): это моно 8–16 кГц. Само по себе это не поломка — PipeWire держит HFP, пока какое-то приложение читает микрофон наушников. На Omarchy чаще всего это демон диктовки: Hex прогревает микрофон и, пока включено «держать микрофон в простое», не отдаёт его вообще.
+
+Пункт **311** (можно вводить `3.11`) делает три вещи:
+
+- переводит каждую подключённую карту Bluetooth в лучший доступный профиль A2DP: **AAC**, если его нет — **SBC-XQ**, затем **SBC**;
+- переводит запись по умолчанию на встроенный микрофон ноутбука, иначе первое же приложение, которое пишет звук, снова утянет наушники в HFP;
+- включает в Hex `release_microphone_while_idle` и `avoid_bluetooth_microphone`, если Hex запущен.
+
+```bash
+bash install-bt-audio.sh                  # AAC → SBC-XQ → SBC
+bash install-bt-audio.sh --codec sbc-xq   # выбрать кодек: auto, aac, sbc-xq, sbc
+bash install-bt-audio.sh --status         # профиль, кодек, микрофоны — без изменений
+bash install-bt-audio.sh --remove         # вернуть автоматический выбор профиля и входа
+```
+
+Выбор профиля запоминает WirePlumber (`~/.local/state/wireplumber/default-profile`), поэтому он переживает переподключение и перезагрузку. `--remove` снимает закрепление, сохранив резервные копии файлов состояния, и перезапускает `wireplumber`; после этого автоматика снова предпочитает микрофон гарнитуры — это исходное поведение.
+
+Если звук опять стал телефонным, значит микрофон снова кто-то занял:
+
+```bash
+pactl list cards | grep "Active Profile"          # headset-head-unit = HFP
+pactl list source-outputs | grep -E "application.name|Source:"
+```
 
 ## Hex: диктовка на русском
 
