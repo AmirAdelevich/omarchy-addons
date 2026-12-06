@@ -63,6 +63,7 @@ item "Клавиатура: раскладка на Left Alt + Left Shift" "sett
 item "GitHub: вход, SSH-ключ для git и подпись коммитов" "setting:github"
 item "Почта: подключить Яндекс и Gmail (himalaya)" "setting:mail"
 item "Bluetooth-наушники: качественный звук (A2DP)" "setting:bt-audio"
+item "Проверка интернета: убрать ложное «ограниченный доступ»" "setting:connectivity-check"
 
 # 4. ОБОРУДОВАНИЕ
 section "ОБОРУДОВАНИЕ"
@@ -97,6 +98,7 @@ run() {
     setting:github) bash "$repo/install-github.sh" ;;
     setting:mail) bash "$repo/install-mail.sh" ;;
     setting:bt-audio) bash "$repo/install-bt-audio.sh" ;;
+    setting:connectivity-check) bash "$repo/install-connectivity-check.sh" ;;
     hardware:fans) bash "$repo/restore-desktop.sh" --fan-only ;;
     hardware:microscope) bash "$repo/install-all.sh" microscope ;;
     hardware:printer) bash "$repo/printer/install.sh" ;;

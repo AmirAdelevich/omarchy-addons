@@ -257,6 +257,20 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
 - Второй демон диктовки (`superwhisper.service`) скрипт не выключает, а только
   предупреждает: две диктовки делят микрофон и хоткеи.
 
+## Проверка интернета
+
+- Пункт 312 вызывает `install-connectivity-check.sh`: кладёт
+  `/etc/NetworkManager/conf.d/99-connectivity-check.conf` с адресом, который
+  отдаёт 204 (`connectivitycheck.gstatic.com`, резерв — `cp.cloudflare.com`).
+- Причина ложного «ограниченный доступ»: NetworkManager считает связь полной
+  только при 204 или пустом 200; всё остальное — captive portal. Родной адрес
+  Omarchy `ping.omacom.io` у части провайдеров не открывается.
+- Правь отдельный файл `99-*`, а не `omarchy-connectivity.conf`: тот
+  принадлежит пакету `omarchy-settings`, и `omarchy update` возвращает его
+  обратно.
+- `--remove` удаляет drop-in с резервной копией и перезапускает
+  NetworkManager; `--status` печатает текущий uri и состояние проверки.
+
 ## Версии и релиз
 
 - `manifest.json` — версия аддона. Меняется при любом видимом для
@@ -279,6 +293,7 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
 | `plugins.tsv` | Собственные плагины: имя, id, URL репозитория |
 | `install-sound-boost.sh` | Усиление звука с лимитером, `--gain`, `--remove` |
 | `install-bt-audio.sh` | Bluetooth-наушники: A2DP, встроенный микрофон, `--codec`, `--status`, `--remove` |
+| `install-connectivity-check.sh` | Проверка интернета: drop-in NetworkManager с адресом 204, `--status`, `--remove` |
 | `install-mouse.sh` | Чувствительность мыши |
 | `install-keyboard.sh` | Переключение раскладки: Left Alt + Left Shift |
 | `install-no-gaps.sh` | NoGaps |

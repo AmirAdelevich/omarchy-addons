@@ -83,6 +83,7 @@ omarchy restart shell
 39. GitHub: вход в аккаунт, SSH-ключ для git и подпись коммитов.
 310. Почта: подключить Яндекс и Gmail (`himalaya`), пароль приложения — в keyring.
 311. Bluetooth-наушники: перевести в A2DP, вернуть качественный звук (см. раздел ниже).
+312. Проверка интернета: убрать ложное «ограниченный доступ» в баре (см. раздел ниже).
 
 **4. Оборудование**
 
@@ -575,6 +576,44 @@ bash install-bt-audio.sh --remove         # вернуть автоматиче�
 pactl list cards | grep "Active Profile"          # headset-head-unit = HFP
 pactl list source-outputs | grep -E "application.name|Source:"
 ```
+
+## Проверка доступа в интернет
+
+Бар рисует «ограниченный доступ в интернет», хотя страницы открываются. Это не
+поломка сети, а ложная тревога проверки: NetworkManager считает связь полной
+только когда проверочный адрес ответил **204** (без тела) или **200 с пустым
+телом**. Любой другой ответ — включая 200 с телом — он трактует как captive
+portal и показывает «ограничено».
+
+Родной адрес Omarchy — `http://ping.omacom.io/nm-check.txt` (204 плюс заголовок
+`X-NetworkManager-Status: online`). У части российских провайдеров он не
+открывается ни по IPv4, ни по IPv6, поэтому проверка падает при живом интернете
+и значок горит красным на всех машинах с Omarchy в этой сети.
+
+Пункт **312** (можно вводить `3.12`) кладёт отдельный drop-in
+`/etc/NetworkManager/conf.d/99-connectivity-check.conf` с адресом, который
+отдаёт 204:
+
+```
+[connectivity]
+uri=http://connectivitycheck.gstatic.com/generate_204
+```
+
+Файл `99-*` читается после `omarchy-connectivity.conf` и перекрывает его. Он не
+принадлежит ни одному пакету, поэтому `omarchy update` его не удаляет — в
+отличие от правки самого `omarchy-connectivity.conf`, которая живёт до
+следующего обновления.
+
+```bash
+bash install-connectivity-check.sh            # поставить и проверить
+bash install-connectivity-check.sh --status   # что настроено и что думает NetworkManager
+bash install-connectivity-check.sh --remove   # вернуть проверку Omarchy
+```
+
+Установщик сначала проверяет доступность Google-адреса и, если тот молчит,
+берёт резервный `http://cp.cloudflare.com/generate_204`. В конце печатает
+состояние: ожидается `full`. Если осталось `limited` или `portal` — значит
+провайдер режет и второй адрес, тогда нужен свой, отвечающий 204.
 
 ## Hex: диктовка на русском
 
