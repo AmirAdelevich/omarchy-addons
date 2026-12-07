@@ -73,6 +73,7 @@ item "Принтер HP Smart Tank 580: печать и сканирование
 item "Принтер: очередь, задания, чернила, сканер" "hardware:printer-status"
 item "Принтер: открыть веб-интерфейс" "hardware:printer-web"
 item "Принтер: PIN и адрес для входа" "hardware:printer-pin"
+item "Разлочка видеокарты: полные тензорные ядра (gpu_unlock)" "hardware:gpu-unlock"
 
 # 5. РАБОЧИЙ СТОЛ
 section "РАБОЧИЙ СТОЛ"
@@ -105,6 +106,7 @@ run() {
     hardware:printer-status) bash "$repo/printer/status.sh" ;;
     hardware:printer-web) bash "$repo/printer/web.sh" ;;
     hardware:printer-pin) bash "$repo/printer/pin.sh" info ;;
+    hardware:gpu-unlock) bash "$repo/install-gpu-unlock.sh" ;;
     desktop:snapshot) bash "$repo/restore-desktop.sh" --packages --keep-addons-widget --keep-input-and-gaps ;;
     *)
       printf 'Неизвестное действие: %s\n' "$1" >&2

@@ -88,7 +88,7 @@
 bash -n addons-menu.sh install-all.sh install-plugin.sh \
         install-mouse.sh install-no-gaps.sh install-sound-boost.sh \
         install-keyboard.sh restore-desktop.sh install-miner.sh miner/*.sh printer/*.sh install-hex.sh \
-        install-packages.sh install-imager.sh packages/foreign-packages/install imager/launcher.sh
+        install-packages.sh install-imager.sh install-gpu-unlock.sh packages/foreign-packages/install imager/launcher.sh
 bash addons-menu.sh --list
 bash addons-menu.sh --run 99     # должен вернуть код 2 и объяснить ошибку
 ```
@@ -271,6 +271,33 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
 - `--remove` удаляет drop-in с резервной копией и перезапускает
   NetworkManager; `--status` печатает текущий uri и состояние проверки.
 
+## Разлочка видеокарты (gpu_unlock)
+
+- Пункт 47 вызывает `install-gpu-unlock.sh`: собирает пакеты
+  `gpu-unlock-dkms` и `gpu-unlock-firmware` из `Zagitta/gpu-unlock` в
+  `${XDG_CACHE_HOME:-$HOME/.cache}/gpu-unlock/src`, ставит их `pacman -U`,
+  дописывает `gpu_unlock.targets=<PCI дискретки>` в `/etc/kernel/cmdline` и
+  пересобирает образ. Нужна перезагрузка: модуль обязан отработать до
+  привязки `nvidia`, на живой системе разлочки не будет.
+- Образ собирается `omarchy-boot-rebuild`. `mkinitcpio -P` на Omarchy не
+  работает вовсе (нет пресетов), а `omarchy-boot-sync sync` только публикует
+  готовые образы: имя образа — `sha256(vmlinuz + initramfs + cmdline)`, поэтому
+  правка командной строки без rebuild не доезжает до ядра.
+- В `/etc/kernel/cmdline` обязателен перевод строки в конце: Omarchy склеивает
+  файл с `default/boot/cmdline-defaults.conf`, и без `\n` значение слипается с
+  `quiet` — модуль такое не разбирает и молча ничего не делает.
+- Признак успеха — `gpu_unlock: unlocked` в `journalctl -k -b`. Если там
+  `unlock failed` или `no supported card`, рецепта для этого чипа нет:
+  откатываться `--remove`. Поддержаны RTX 20/30/40, на Ada experimental,
+  Blackwell не поддержан.
+- Ноутбуки: разлочка держится, только пока дискретка не отключается полностью.
+  Проверка — `Runtime D3 status: Disabled by default` в
+  `/proc/driver/nvidia/gpus/*/power`. Suspend/resume модуль переносит сам,
+  гибернация не покрыта.
+- Замеры (RTX 4060 Laptop, 85 Вт): BF16 GEMM 27 → 46–51 TFLOPS, длинная
+  нагрузка держит 45.9 TFLOPS. Декод токенов не ускоряется, квантованные GGUF
+  почти тоже — не обещать прирост там, где его нет.
+
 ## Версии и релиз
 
 - `manifest.json` — версия аддона. Меняется при любом видимом для
@@ -307,6 +334,7 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
 | `install-packages.sh` | `fpkg` и плагин Folio: `.deb`, `.rpm`, AppImage правой кнопкой |
 | `install-imager.sh` | Raspberry Pi Imager: AppImage и обёртка для Wayland |
 | `imager/` | Закреплённый AppImage, иконка и launcher |
+| `install-gpu-unlock.sh` | Разлочка тензорных ядер GeForce: пакеты, cmdline, образ, `--status`, `--bench`, `--remove` |
 | `packages/fpkg` | Инструмент `fpkg`: сборка pacman-пакета, проверки, установка |
 | `packages/foreign-packages/` | Плагин Folio: манифест, команда, иконка, ru/en |
 | `restore-desktop.sh` | Снимок рабочего стола, профиль вентиляторов |
