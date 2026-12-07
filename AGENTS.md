@@ -166,7 +166,7 @@ bash -n addons-menu.sh install-all.sh install-plugin.sh check-updates.sh \
         install-mouse.sh install-no-gaps.sh install-sound-boost.sh \
         install-keyboard.sh restore-desktop.sh install-miner.sh miner/*.sh printer/*.sh install-hex.sh \
         install-packages.sh install-imager.sh install-gpu-unlock.sh install-clipboard-layout.sh \
-        install-gui.sh install-hermes-dictation.sh packages/foreign-packages/install imager/launcher.sh
+        install-gui.sh install-hermes-dictation.sh install-hermes-studio.sh packages/foreign-packages/install imager/launcher.sh
 bash addons-menu.sh --list
 bash addons-menu.sh --json | jq -e '.items | length > 0'
 bash addons-menu.sh --run 99     # должен вернуть код 2 и объяснить ошибку
@@ -249,6 +249,44 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
   из `repo.revisions`.
 - Размер кэша считается `du -shL`: в каталоге модели только симлинки на
   `blobs`.
+
+## Hermes + Unsloth Studio
+
+- Пункт 122 (`program:hermes-studio`) вызывает `install-hermes-studio.sh`;
+  пункт 123 (`program:hermes-studio-status`) — он же с `--status` и объявлен в
+  `action_only`, поэтому в окне у него одна кнопка Run. Оба случая в `run`
+  стоят **до** общего `program:*`, иначе ключ уйдёт в `install-all.sh`.
+- Установщик входит в API Studio по `~/.unsloth/studio/auth/.desktop_secret`,
+  заводит ключ `omarchy-addons` и кладёт его в `~/.hermes/.env` как
+  `STUDIO_API_KEY`. Если Studio после обновления потеряла
+  `desktop_secret_hash` (отвечает 401), установщик восстанавливает строку в
+  `auth.db` из соли `api_key_pbkdf2_salt` — иначе desktop-login не работает.
+- Модели берутся из `/v1/models`, алиас на каждую строит `slug_for` (org
+  отбрасывается, `-GGUF` и регистр тоже, вариант кванта уходит в суффикс).
+  `local` и `qwen4` указывают на загруженную модель, а если Studio ничего не
+  держит — на последнюю известную из `hermes-studio.last-model`, иначе на
+  первую из списка: перезапуск Studio не должен отбирать эти псевдонимы.
+- Чужие алиасы с тем же именем не перезаписываются: проверяется
+  `model_aliases.<slug>.provider` и список управляемых из
+  `hermes-studio.aliases`. Пропавшие из `/v1/models` алиасы удаляются по
+  этому списку.
+- Контекст пишется в `providers.studio.models.<id>.context_length`: 65536 по
+  умолчанию, у загруженной модели — реальный. Hermes не принимает модели с
+  окном меньше 64000, поэтому установщик предупреждает, а не молчит.
+- Установщик включает в Studio `openai-auto-switch`: иначе `/v1` отвечает
+  «No model loaded» и Hermes не может поднять модель сам. Факт включения
+  запоминается в `hermes-studio.auto-switch`, `--remove` выключает обратно.
+- Таймер `hermes-studio-sync.timer` (systemd --user, `OnStartupSec=2min`,
+  `OnUnitActiveSec=10min`) вызывает `--sync`. В `--sync` — быстрый путь:
+  если подпись `/v1/models` + загруженная модель не изменилась, скрипт
+  выходит за десятые доли секунды и `hermes config` не запускает. Без этого
+  таймер каждые 10 минут переписывал конфиг Hermes.
+- В юните `ExecStart=/bin/bash <скрипт> --sync`: свежий клон плагина может
+  прийти без бита исполнения, и прямой запуск падал с `Permission denied`.
+- Запись в конфиг Hermes — только через `set_if_changed` (значение сравнено
+  заранее) и только через `hermes config set`, без ручной правки YAML.
+- `--remove` снимает таймер, алиасы из списка, провайдера, ключ и
+  auto-switch; Studio и модели не трогает.
 
 ## Раскладка клавиатуры
 
@@ -406,6 +444,10 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
   Проверка — `Runtime D3 status: Disabled by default` в
   `/proc/driver/nvidia/gpus/*/power`. Suspend/resume модуль переносит сам,
   гибернация не покрыта.
+- Пункт 48 (`hardware:gpu-unlock-status`) — тот же скрипт с `--status --bench`,
+  объявлен в `action_only`: в окне одна кнопка Run. Замер пропускается, если
+  свободно меньше 3500 МиБ VRAM (модель Studio заняла карту): матрицы уходят в
+  общую память, и цифры врут втрое.
 - Замеры (RTX 4060 Laptop, 85 Вт): BF16 GEMM 27 → 46–51 TFLOPS, длинная
   нагрузка держит 45.9 TFLOPS. Декод токенов не ускоряется, квантованные GGUF
   почти тоже — не обещать прирост там, где его нет.
@@ -472,6 +514,7 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
 | `install-imager.sh` | Raspberry Pi Imager: AppImage и обёртка для Wayland |
 | `imager/` | Закреплённый AppImage, иконка и launcher |
 | `install-gpu-unlock.sh` | Разлочка тензорных ядер GeForce: пакеты, cmdline, образ, `--status`, `--bench`, `--remove` |
+| `install-hermes-studio.sh` | Hermes + Unsloth Studio: провайдер и алиасы на все модели, таймер автосинка, `--sync`, `--status`, `--remove` |
 | `install-clipboard-layout.sh` | `SUPER+C`/`SUPER+V` при любой раскладке: клавиши по коду, `--status`, `--remove` |
 | `clipboard/clipboard-layout.lua` | Перекрытие universal copy/paste/cut/select-all в Hyprland |
 | `packages/fpkg` | Инструмент `fpkg`: сборка pacman-пакета, проверки, установка |
