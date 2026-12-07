@@ -2,14 +2,13 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
-import QtQuick.Window
 
 ApplicationWindow {
     id: win
-    width: 860
-    height: Math.max(420, Math.round(Screen.desktopAvailableHeight / 2))
-    minimumWidth: 700
-    minimumHeight: 420
+    width: 640
+    height: 560
+    minimumWidth: 560
+    minimumHeight: 480
     visible: true
     title: qsTr("Omarchy Add-ons")
     color: theme.background
@@ -103,12 +102,6 @@ ApplicationWindow {
                         color: theme.accent
                     }
                     Button {
-                        text: qsTr("Update installed")
-                        enabled: !backend.busy && backend.passwordSaved
-                        Material.roundedScale: theme.radius
-                        onClicked: backend.updateAll()
-                    }
-                    Button {
                         objectName: "refreshButton"
                         text: qsTr("Refresh")
                         flat: true
@@ -193,6 +186,7 @@ ApplicationWindow {
                     Item { Layout.fillWidth: true }
                     Label {
                         Layout.maximumWidth: 330
+                        visible: win.width >= 780
                         text: qsTr("The password stays in this window's memory and is passed to installers.")
                         color: win.muted
                         font.pixelSize: 11
@@ -404,7 +398,7 @@ ApplicationWindow {
             // Журнал: что именно печатают установщики.
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: win.showLog ? 170 : 0
+                Layout.preferredHeight: win.showLog ? 140 : 0
                 visible: win.showLog
                 color: win.panel
 
@@ -463,7 +457,7 @@ ApplicationWindow {
                         onClicked: backend.selectNone()
                     }
                     Button {
-                        text: qsTr("Remove selected (%Ln)", "", backend.selectedCount)
+                        text: qsTr("Remove (%Ln)", "", backend.selectedCount)
                         visible: backend.selectedCount > 0
                         flat: true
                         enabled: !backend.busy && backend.passwordSaved
@@ -472,13 +466,13 @@ ApplicationWindow {
                     }
                     Button {
                         objectName: "installButton"
-                        text: qsTr("Install selected (%Ln)", "", backend.selectedCount)
+                        text: qsTr("Install (%Ln)", "", backend.selectedCount)
                         highlighted: true
                         enabled: backend.selectedCount > 0 && !backend.busy && backend.passwordSaved
                         Material.roundedScale: theme.radius
                         onClicked: backend.installSelected()
                         contentItem: Label {
-                            text: qsTr("Install selected (%Ln)", "", backend.selectedCount)
+                            text: qsTr("Install (%Ln)", "", backend.selectedCount)
                             color: theme.accentForeground
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
