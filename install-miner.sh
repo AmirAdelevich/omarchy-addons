@@ -31,7 +31,7 @@ if [[ $EUID == 0 || $(uname -m) != x86_64 ]]; then
   exit 1
 fi
 command -v nvidia-smi >/dev/null || { echo 'Установи драйвер NVIDIA и nvidia-smi.' >&2; exit 1; }
-sudo pacman -S --needed wget foot python
+sudo pacman -S --needed --noconfirm wget foot python </dev/null
 mkdir -p "$miner_dir/SRBMiner-Multi-3-8-3" "$apps_dir"
 install -m 755 "$repo_dir/miner/SRBMiner-Multi-3-8-3/SRBMiner-MULTI" "$miner_dir/SRBMiner-Multi-3-8-3/SRBMiner-MULTI"
 install -m 755 "$repo_dir/miner/"*.sh "$miner_dir/"

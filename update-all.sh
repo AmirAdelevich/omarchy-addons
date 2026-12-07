@@ -98,18 +98,27 @@ update_self() {
 }
 
 update_items() {
-  local failed=() updated=0 key action label
+  local failed=() updated=0 key action label row
   printf '\n=== 2/2 Программы, плагины и оборудование отсюда ===\n'
-  while IFS=$'\t' read -r key action label; do
+  # Список читаем заранее и в массив: если листать его через `while read`,
+  # дочерний установщик наследует список как stdin и съедает следующую строку.
+  # Именно так pacman в пункте 18 выхватывал «19<TAB>program:hiddify» вместо
+  # ответа на свой вопрос «Приступить к установке?».
+  local -a rows=()
+  mapfile -t rows < <(installed_items)
+  for row in "${rows[@]}"; do
+    [[ -n $row ]] || continue
+    IFS=$'\t' read -r key action label <<<"$row"
     [[ -n $key ]] || continue
     printf '\n=== %s. %s ===\n' "$key" "$label"
     # Повторный запуск установщика и есть обновление: все они идемпотентны.
-    if bash "$repo/addons-menu.sh" --install "$key"; then
+    # stdin закрыт: вопросы установщиков не должны брать данные из списка.
+    if bash "$repo/addons-menu.sh" --install "$key" </dev/null; then
       updated=$((updated + 1))
     else
       failed+=("$key")
     fi
-  done < <(installed_items)
+  done
   printf '\nОбновлено пунктов: %s\n' "$updated"
   if ((${#failed[@]})); then
     printf 'С ошибкой: %s\n' "${failed[*]}" >&2

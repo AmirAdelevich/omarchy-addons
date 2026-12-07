@@ -79,7 +79,7 @@ install_telegram() {
 
 install_tailscale() {
   require sudo pacman systemctl
-  sudo pacman -S --needed tailscale
+  sudo pacman -S --needed --noconfirm tailscale </dev/null
   sudo systemctl enable --now tailscaled.service
 }
 
@@ -89,10 +89,10 @@ install_libreoffice() {
     echo 'LibreOffice уже установлен.'
     return 0
   fi
-  sudo pacman -S --needed libreoffice-fresh
+  sudo pacman -S --needed --noconfirm libreoffice-fresh </dev/null
 }
 
-install_papers() { require sudo pacman; sudo pacman -S --needed papers; }
+install_papers() { require sudo pacman; sudo pacman -S --needed --noconfirm papers </dev/null; }
 
 install_webapps() {
   local apps name
@@ -110,9 +110,14 @@ install_webapps() {
 install_cryptopro() {
   require sudo pacman systemctl
   ensure_bundle
-  sudo pacman -U --needed \
+  # --noconfirm и < /dev/null: из пункта 113 установщик идёт в цикле, и вопрос
+  # pacman «Приступить к установке?» выхватывал следующую строку списка пунктов.
+  # Уже стоящая версия может быть новее бандла: откат pacman не делает — это
+  # нормально, ниже печатаем, что осталось.
+  sudo pacman -U --needed --noconfirm </dev/null \
     "$tmp/arch-crypto-setup/packages/jacartauc-3.3.6.3921-1-x86_64.pkg.tar.zst" \
     "$tmp/arch-crypto-setup/packages/cryptopro-csp-k1-5.0.13600-2-x86_64.pkg.tar.zst"
+  pacman -Q jacartauc cryptopro-csp-k1 2>/dev/null | sed 's/^/   оставлено: /'
   sudo systemctl enable --now pcscd.socket
   sudo install -D -m 644 "$tmp/arch-crypto-setup/cryptopro-cades-chrome.json" \
     /etc/opt/chrome/policies/managed/cryptopro-cades.json
@@ -125,7 +130,7 @@ install_hiddify() {
     echo 'Hiddify уже установлен.'
   else
     ensure_bundle
-    if ! sudo pacman -U --needed "$tmp/arch-crypto-setup/packages/hiddify-5.5.5-1-x86_64.pkg.tar.zst"; then
+    if ! sudo pacman -U --needed --noconfirm </dev/null "$tmp/arch-crypto-setup/packages/hiddify-5.5.5-1-x86_64.pkg.tar.zst"; then
       echo 'Приложение Hiddify не установлено, панель поставим без него.' >&2
       failed=1
     fi

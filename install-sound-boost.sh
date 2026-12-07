@@ -113,7 +113,7 @@ sink_present "$speaker" || die "Выход не найден: $speaker"
 # The limiter and its lookahead. Without it +N dB would hard-clip loud tracks.
 if [[ ! -r /usr/lib/lv2/lsp-plugins.lv2/limiter_stereo.ttl ]]; then
   printf 'Устанавливаю lsp-plugins-lv2...\n'
-  sudo pacman -S --needed lsp-plugins-lv2
+  sudo pacman -S --needed --noconfirm lsp-plugins-lv2 </dev/null
 fi
 
 gain_linear="$(awk -v g="$gain_db" 'BEGIN { printf "%.4f", 10 ^ (g / 20) }')"
