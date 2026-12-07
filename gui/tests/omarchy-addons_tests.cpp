@@ -256,6 +256,99 @@ private slots:
         QVERIFY(marked);
     }
 
+    void windowLayoutWithSelectionAndPassword() {
+        QTemporaryDir dir;
+        QVERIFY(!fakeMenu(dir.path()).isEmpty());
+        QVERIFY(!fakeSudo(dir.path()).isEmpty());
+        QVERIFY(write(dir.path() + "/menu.json", R"menu({
+  "name": "Omarchy Add-ons", "version": "1.33.0",
+  "items": [
+    {"key": "11", "section": "ПРОГРАММЫ", "label": "Google Chrome", "action": "program:chrome",
+     "installable": true, "removable": true, "installed": true, "terminal": false},
+    {"key": "12", "section": "ПРОГРАММЫ", "label": "Веб-приложения Google: Фото, Диск и Сообщения", "action": "program:webapps",
+     "installable": true, "removable": true, "installed": false, "terminal": false},
+    {"key": "13", "section": "ПРОГРАММЫ", "label": "КриптоПро CSP, CAdES и JaCarta", "action": "program:cryptopro",
+     "installable": true, "removable": true, "installed": true, "terminal": false},
+    {"key": "21", "section": "ПЛАГИНЫ", "label": "Fans: обороты вентиляторов MSI Katana", "action": "plugin:fans",
+     "installable": true, "removable": true, "installed": true, "terminal": false},
+    {"key": "310", "section": "НАСТРОЙКИ", "label": "Почта: подключить Яндекс и Gmail (himalaya)", "action": "setting:mail",
+     "installable": true, "removable": false, "installed": true, "terminal": true},
+    {"key": "113", "section": "ПРОГРАММЫ", "label": "Обновить всё", "action": "update:all",
+     "installable": false, "removable": false, "installed": false, "terminal": false}
+  ]
+})menu"));
+        QVERIFY(write(dir.path() + "/updates.json",
+                      R"updates({"addon": {"installed": "1.33.0", "remote": "1.33.0", "available": false},
+                          "items": [{"key": "13", "label": "КриптоПро", "reason": "обновление пакета"}], "total": 1})updates"));
+
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        Backend backend(dir.path(), dir.path() + "/sudo");
+        QTRY_VERIFY(!backend.rows().isEmpty());
+
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+
+        backend.savePassword("s3cret");
+        QTRY_VERIFY(backend.passwordSaved());
+        backend.toggle("11");
+        backend.toggle("12");
+        backend.toggle("21");
+        QTRY_COMPARE(backend.selectedCount(), 3);
+        QTest::qWait(150);
+
+        const auto inside = [window](QQuickItem *item) {
+            if (!item || !item->isVisible() || item->width() <= 0)
+                return false;
+            const QPointF origin = item->mapToScene(QPointF(0, 0));
+            return origin.x() >= -1 && origin.y() >= -1
+                && origin.x() + item->width() <= window->width() + 1
+                && origin.y() + item->height() <= window->height() + 1;
+        };
+
+        auto *bannerButton = item(window->contentItem(), "updatesButton");
+        QVERIFY(bannerButton);
+        QVERIFY2(inside(bannerButton), "banner button is outside the window");
+        auto *install = item(window->contentItem(), "installButton");
+        QVERIFY(install);
+        QVERIFY(install->property("enabled").toBool());
+        QVERIFY2(inside(install), "install button is outside the window");
+
+        for (const QString &key : QStringList{"11", "12", "13", "21", "310"}) {
+            auto *label = item(window->contentItem(), "label-" + key);
+            QVERIFY2(label, qPrintable("no label for " + key));
+            QVERIFY2(label->width() > 120, qPrintable("label too narrow for " + key));
+            auto *actions = item(window->contentItem(), "actions-" + key);
+            QVERIFY2(actions, qPrintable("no actions for " + key));
+            if (actions->width() <= 0)
+                continue; // a row with nothing to press
+            const QPointF labelEnd = label->mapToScene(QPointF(label->width(), 0));
+            const QPointF actionsStart = actions->mapToScene(QPointF(0, 0));
+            QVERIFY2(labelEnd.x() <= actionsStart.x() + 1, qPrintable("label overlaps buttons for " + key));
+            QVERIFY2(inside(actions), qPrintable("buttons outside the window for " + key));
+        }
+
+        const QString shot = qEnvironmentVariable("OMARCHY_ADDONS_REVIEW");
+        if (!shot.isEmpty())
+            QVERIFY(window->grabWindow().save(shot));
+
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
+    }
+
     void themeFallsBackWithoutOmarchy() {
         QTemporaryDir dir;
         Theme theme(dir.path());

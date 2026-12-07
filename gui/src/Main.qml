@@ -234,24 +234,14 @@ ApplicationWindow {
                         font.bold: true
                     }
                     Button {
-                        id: updatesButton
                         objectName: "updatesButton"
                         visible: backend.updateCount > 0 && !backend.checkingUpdates
                         text: qsTr("Update now")
-                        highlighted: true
                         font.pixelSize: 11
+                        horizontalPadding: 10
                         enabled: !backend.busy && backend.passwordSaved
                         Material.roundedScale: theme.radius
                         onClicked: backend.updateAll()
-                        contentItem: Label {
-                            text: qsTr("Update now")
-                            font.pixelSize: 11
-                            // A disabled highlighted button dims its accent
-                            // fill, and black on that grey is unreadable.
-                            color: updatesButton.enabled ? theme.accentForeground : theme.foreground
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
                     }
                 }
             }
@@ -300,60 +290,43 @@ ApplicationWindow {
                                ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.10)
                                : "transparent"
 
-                        RowLayout {
-                            anchors.fill: parent
+                        CheckBox {
+                            id: rowCheck
+                            objectName: "check-" + modelData.key
+                            visible: modelData.type === "item" && modelData.installable && !modelData.terminal
+                            width: visible ? implicitWidth : 0
+                            anchors.left: parent.left
                             anchors.leftMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            enabled: !backend.busy
+                            Material.roundedScale: theme.radius
+                            onToggled: backend.toggle(modelData.key)
+                            // A click breaks a direct `checked:` binding; the
+                            // Binding element re-applies it when the selection
+                            // changes, including "Clear selection".
+                            Binding {
+                                target: rowCheck
+                                property: "checked"
+                                value: modelData.type === "item" && backend.selection[modelData.key] === true
+                                restoreMode: Binding.RestoreBindingOrValue
+                            }
+                        }
+
+                        // Anchored to the right edge, so the label narrows and
+                        // the buttons never fall out of the row.
+                        Row {
+                            id: rowActions
+                            objectName: "actions-" + modelData.key
+                            anchors.right: parent.right
                             anchors.rightMargin: 8
-                            spacing: 6
-
-                            CheckBox {
-                                id: rowCheck
-                                objectName: "check-" + modelData.key
-                                visible: modelData.type === "item" && modelData.installable && !modelData.terminal
-                                enabled: !backend.busy
-                                Material.roundedScale: theme.radius
-                                onToggled: backend.toggle(modelData.key)
-                                // A click breaks a direct `checked:` binding; the
-                                // Binding element re-applies it when the selection
-                                // changes, including "Clear selection".
-                                Binding {
-                                    target: rowCheck
-                                    property: "checked"
-                                    value: modelData.type === "item" && backend.selection[modelData.key] === true
-                                    restoreMode: Binding.RestoreBindingOrValue
-                                }
-                            }
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
-
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: modelData.type === "item" ? modelData.label : ""
-                                    wrapMode: Text.Wrap
-                                    maximumLineCount: 2
-                                    elide: Text.ElideRight
-                                    font.pixelSize: 12
-                                }
-                                Label {
-                                    visible: modelData.type === "item"
-                                    text: modelData.type !== "item" ? ""
-                                          : modelData.updateAvailable ? qsTr("Update available")
-                                          : modelData.terminal ? qsTr("Opens in a terminal")
-                                          : modelData.installed ? qsTr("Installed")
-                                          : qsTr("Not installed")
-                                    color: modelData.type === "item" && modelData.updateAvailable ? (theme.colors.yellow || theme.accent)
-                                           : modelData.type === "item" && modelData.installed ? (theme.colors.green || theme.accent)
-                                           : win.muted
-                                    font.pixelSize: 10
-                                }
-                            }
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 2
 
                             Button {
                                 visible: modelData.type === "item" && modelData.update
                                 text: qsTr("Update")
                                 font.pixelSize: 11
+                                horizontalPadding: 8
                                 enabled: !backend.busy && backend.passwordSaved
                                 Material.roundedScale: theme.radius
                                 onClicked: backend.updateAll()
@@ -363,6 +336,7 @@ ApplicationWindow {
                                 visible: modelData.type === "item" && modelData.actionOnly && !modelData.update
                                 text: qsTr("Run")
                                 font.pixelSize: 11
+                                horizontalPadding: 8
                                 enabled: !backend.busy
                                 Material.roundedScale: theme.radius
                                 onClicked: backend.runItem(modelData.key)
@@ -372,6 +346,7 @@ ApplicationWindow {
                                 visible: modelData.type === "item" && modelData.terminal
                                 text: qsTr("In terminal")
                                 font.pixelSize: 11
+                                horizontalPadding: 8
                                 enabled: !backend.busy
                                 Material.roundedScale: theme.radius
                                 onClicked: backend.runItem(modelData.key)
@@ -382,6 +357,7 @@ ApplicationWindow {
                                 text: qsTr("Update")
                                 flat: true
                                 font.pixelSize: 11
+                                horizontalPadding: 8
                                 enabled: !backend.busy && backend.passwordSaved
                                 Material.roundedScale: theme.radius
                                 onClicked: backend.updateItem(modelData.key)
@@ -393,6 +369,7 @@ ApplicationWindow {
                                 text: qsTr("Remove")
                                 flat: true
                                 font.pixelSize: 11
+                                horizontalPadding: 8
                                 enabled: !backend.busy
                                 Material.roundedScale: theme.radius
                                 contentItem: Label {
@@ -403,6 +380,39 @@ ApplicationWindow {
                                     verticalAlignment: Text.AlignVCenter
                                 }
                                 onClicked: win.askRemove(modelData.key, modelData.label)
+                            }
+                        }
+
+                        Column {
+                            anchors.left: rowCheck.right
+                            anchors.leftMargin: 4
+                            anchors.right: rowActions.left
+                            anchors.rightMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 1
+
+                            Label {
+                                objectName: "label-" + modelData.key
+                                width: parent.width
+                                text: modelData.type === "item" ? modelData.label : ""
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                                font.pixelSize: 12
+                            }
+                            Label {
+                                width: parent.width
+                                visible: modelData.type === "item"
+                                elide: Text.ElideRight
+                                text: modelData.type !== "item" ? ""
+                                      : modelData.updateAvailable ? qsTr("Update available")
+                                      : modelData.terminal ? qsTr("Opens in a terminal")
+                                      : modelData.installed ? qsTr("Installed")
+                                      : qsTr("Not installed")
+                                color: modelData.type === "item" && modelData.updateAvailable ? (theme.colors.yellow || theme.accent)
+                                       : modelData.type === "item" && modelData.installed ? (theme.colors.green || theme.accent)
+                                       : win.muted
+                                font.pixelSize: 10
                             }
                         }
                     }
@@ -448,23 +458,18 @@ ApplicationWindow {
                 Layout.preferredHeight: 52
                 color: win.panel
 
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 12
+                Row {
+                    id: footerActions
+                    objectName: "footerActions"
+                    anchors.right: parent.right
                     anchors.rightMargin: 12
-                    spacing: 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 2
 
-                    Label {
-                        objectName: "statusLabel"
-                        Layout.fillWidth: true
-                        text: backend.status
-                        elide: Text.ElideRight
-                        color: win.muted
-                        font.pixelSize: 10
-                    }
                     Button {
                         text: qsTr("Log")
                         font.pixelSize: 11
+                        horizontalPadding: 8
                         checkable: true
                         checked: win.showLog
                         Material.roundedScale: theme.radius
@@ -473,14 +478,16 @@ ApplicationWindow {
                     Button {
                         text: qsTr("Clear selection")
                         font.pixelSize: 11
+                        horizontalPadding: 8
                         flat: true
-                        visible: backend.selectedCount > 0
+                        visible: backend.selectedCount > 0 && win.width >= 560
                         Material.roundedScale: theme.radius
                         onClicked: backend.selectNone()
                     }
                     Button {
                         text: qsTr("Remove (%Ln)", "", backend.selectedCount)
                         font.pixelSize: 11
+                        horizontalPadding: 8
                         visible: backend.selectedCount > 0
                         flat: true
                         enabled: !backend.busy && backend.passwordSaved
@@ -492,18 +499,24 @@ ApplicationWindow {
                         objectName: "installButton"
                         text: qsTr("Install (%Ln)", "", backend.selectedCount)
                         font.pixelSize: 11
-                        highlighted: true
+                        horizontalPadding: 12
                         enabled: backend.selectedCount > 0 && !backend.busy && backend.passwordSaved
                         Material.roundedScale: theme.radius
                         onClicked: backend.installSelected()
-                        contentItem: Label {
-                            text: qsTr("Install (%Ln)", "", backend.selectedCount)
-                            font.pixelSize: 11
-                            color: installButton.enabled ? theme.accentForeground : theme.foreground
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
                     }
+                }
+
+                Label {
+                    objectName: "statusLabel"
+                    anchors.left: parent.left
+                    anchors.leftMargin: 12
+                    anchors.right: footerActions.left
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: backend.status
+                    elide: Text.ElideRight
+                    color: win.muted
+                    font.pixelSize: 10
                 }
             }
         }
