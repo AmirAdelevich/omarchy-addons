@@ -84,6 +84,14 @@ if ((${#missing[@]})); then
 fi
 
 say "Собираю в $build_dir"
+# Кэш помнит исходный каталог: сборка из установленного плагина и из рабочей
+# копии — разные пути, и cmake без этого отказывается переиспользовать каталог.
+if [[ -f $build_dir/CMakeCache.txt ]]; then
+  cached=$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$build_dir/CMakeCache.txt" | head -n 1)
+  if [[ -n $cached && $cached != "$gui_dir" ]]; then
+    rm -rf -- "$build_dir"
+  fi
+fi
 cmake -S "$gui_dir" -B "$build_dir" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$build_dir" -j"$(nproc)"
 
