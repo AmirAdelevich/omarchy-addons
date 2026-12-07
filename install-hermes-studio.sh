@@ -19,6 +19,9 @@ AUTH_DIR="$HOME/.unsloth/studio/auth"
 AUTH_DB="$AUTH_DIR/auth.db"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy-addons"
 STATE_FILE="$STATE_DIR/hermes-studio.aliases"
+SIG_FILE="$STATE_DIR/hermes-studio.sig"
+LAST_FILE="$STATE_DIR/hermes-studio.last-model"
+AUTO_FILE="$STATE_DIR/hermes-studio.auto-switch"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 KEY_NAME=omarchy-addons
 PROVIDER=studio
@@ -142,6 +145,23 @@ open(path, "w").write("\n".join(out) + "\n")
 PY
 }
 
+# Studio по умолчанию отказывается грузить модель по запросу API («No model
+# loaded»). Авто-переключение снимает это: Hermes просит любую модель из списка,
+# Studio сама её поднимает.
+enable_auto_switch() {
+  local cur
+  cur=$(http GET /api/settings/openai-auto-switch "" "$TOKEN" | json_field enabled)
+  [[ $cur == True ]] && return 0
+  http PUT /api/settings/openai-auto-switch '{"enabled":true}' "$TOKEN" >/dev/null || return 1
+  mkdir -p "$STATE_DIR"; : > "$AUTO_FILE"
+}
+
+disable_auto_switch() {
+  [[ -f $AUTO_FILE ]] || return 0
+  http PUT /api/settings/openai-auto-switch '{"enabled":false}' "$TOKEN" >/dev/null || true
+  rm -f "$AUTO_FILE"
+}
+
 ensure_key() {
   local existing body key
   existing=$(env_key)
@@ -165,6 +185,14 @@ loaded=d.get("loaded") or []
 print(loaded[0] if loaded else "")')
   CTX=$(printf '%s' "$status" | json_field context_length)
   [[ -n ${CTX:-} ]] || CTX=0
+}
+
+model_signature() {
+  local ids
+  ids=$(curl -sS -m 10 -H "Authorization: Bearer $STUDIO_KEY" "$BASE/v1/models" | python3 -c 'import json,sys
+d=json.load(sys.stdin)
+print("|".join(sorted(m.get("id","") for m in (d.get("data") or []))))') || return 1
+  printf '%s|%s' "$ids" "$MODEL_ID" | md5sum | cut -d" " -f1
 }
 
 ping_model() {
@@ -233,7 +261,7 @@ managed_aliases() {
 }
 
 sync_aliases() {
-  local ids_json ids id slug cur added=() removed=() new_list="" ctx_for
+  local ids_json ids id slug cur added=() removed=() new_list="" ctx_for first_id=""
   ids_json=$(curl -sS -m 15 -H "Authorization: Bearer $STUDIO_KEY" "$BASE/v1/models") || return 1
   ids=$(printf '%s' "$ids_json" | python3 -c 'import json,sys
 d=json.load(sys.stdin)
@@ -247,6 +275,7 @@ for m in d.get("data") or []:
 
   while IFS= read -r id; do
     [[ -n $id ]] || continue
+    [[ -n $first_id ]] || first_id=$id
     slug=$(slug_for "$id")
     cur=$(config_value "model_aliases.$slug.provider")
     if [[ -n $cur && $cur != "$PROVIDER" ]] && ! managed_aliases | grep -qx "$slug"; then
@@ -260,10 +289,22 @@ for m in d.get("data") or []:
     new_list+="$slug"$'\n'
   done <<< "$ids"
 
-  # Стабильные shortcut-и на текущую загруженную модель.
+  # Стабильные shortcut-и на текущую загруженную модель. Если Studio сейчас
+  # ничего не держит, оставляем последнюю известную: перезапуск Studio не должен
+  # отбирать /model local.
+  local alias_model=$MODEL_ID
+  if [[ -z $alias_model && -f $LAST_FILE ]]; then
+    alias_model=$(cat "$LAST_FILE")
+  fi
+  # Ничего не загружено и истории нет — берём первую модель из списка, чтобы
+  # /model local и /model qwen4 существовали всегда.
+  [[ -n $alias_model ]] || alias_model=$first_id
   if [[ -n $MODEL_ID ]]; then
+    mkdir -p "$STATE_DIR"; printf '%s\n' "$MODEL_ID" > "$LAST_FILE"
+  fi
+  if [[ -n $alias_model ]]; then
     for slug in qwen4 local; do
-      set_if_changed "model_aliases.$slug.model" "$MODEL_ID" && added+=("$slug")
+      set_if_changed "model_aliases.$slug.model" "$alias_model" && added+=("$slug")
       set_if_changed "model_aliases.$slug.provider" "$PROVIDER" && added+=("$slug")
       new_list+="$slug"$'\n'
     done
@@ -297,7 +338,7 @@ Description=Алиасы Hermes под модели Unsloth Studio
 
 [Service]
 Type=oneshot
-ExecStart=$script_path --sync
+ExecStart=/bin/bash $script_path --sync
 UNIT
   cat > "$UNIT_DIR/hermes-studio-sync.timer" <<'UNIT'
 [Unit]
@@ -387,7 +428,9 @@ remove_all() {
     hermes config unset "model_aliases.$slug.provider" >/dev/null 2>&1 || true
     hermes config unset "model_aliases.$slug.model" >/dev/null 2>&1 || true
   done
-  rm -f "$STATE_FILE"
+  rm -f "$STATE_FILE" "$SIG_FILE" "$LAST_FILE"
+  login || true
+  disable_auto_switch
   hermes config unset "providers.$PROVIDER.models" >/dev/null 2>&1 || true
   hermes config unset "providers.$PROVIDER.key_env" >/dev/null 2>&1 || true
   hermes config unset "providers.$PROVIDER.base_url" >/dev/null 2>&1 || true
@@ -409,8 +452,16 @@ do_sync() { # тихий режим таймера
   [[ -n $STUDIO_KEY ]] || return 0
   key_works "$STUDIO_KEY" || return 0
   load_state || return 0
+  # Пока список моделей и загруженная модель те же, делать нечего: не дёргаем
+  # hermes config (это ~20 запусков python) каждые десять минут.
+  local sig
+  sig=$(model_signature) || return 0
+  if [[ -f $SIG_FILE && $(cat "$SIG_FILE") == "$sig" ]]; then
+    return 0
+  fi
   SYNC_ADDED=0
   sync_aliases || return 0
+  printf '%s\n' "$sig" > "$SIG_FILE"
   if (( SYNC_ADDED > 0 )) || [[ -n ${SYNC_REMOVED_LIST:-} ]]; then
     say "$(date '+%F %T') алиасы studio: +${SYNC_ADDED}${SYNC_REMOVED_LIST:+ -$SYNC_REMOVED_LIST}"
   fi
@@ -433,6 +484,7 @@ say "   загружена: ${MODEL_ID:-(нет)}, контекст: ${CTX}"
 
 say '== Ключ Studio'
 ensure_key
+enable_auto_switch && say '   авто-загрузка моделей по запросу включена' || say '   !! не удалось включить авто-загрузку моделей' 
 say '   ключ готов и сохранён в Hermes'
 
 say '== Модели и алиасы'
@@ -441,6 +493,8 @@ sync_aliases || die 'не удалось прочитать список мод�
 say "   моделей у Studio: $(curl -sS -m 10 -H "Authorization: Bearer $STUDIO_KEY" "$BASE/v1/models" | python3 -c 'import json,sys;print(len((json.load(sys.stdin).get("data") or [])))')"
 say "   алиасов в Hermes: $(wc -l < "$STATE_FILE")"
 say "   новые/обновлённые: ${SYNC_ADDED}"
+mkdir -p "$STATE_DIR"
+model_signature > "$SIG_FILE" 2>/dev/null || true
 
 say '== Таймер'
 sync_timer_install
