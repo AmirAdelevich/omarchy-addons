@@ -62,6 +62,7 @@ item "Пакеты .deb, .rpm и AppImage: правой кнопкой (Folio)" 
 item "Обновить всё: аддон и установленные здесь программы" "update:all"
 item "Raspberry Pi Imager: запись SD-карт" "program:imager"
 item "Графическое приложение: список с галочками и паролем sudo" "program:gui"
+item "Диктовка Hermes: модели Whisper (6 размеров)" "program:hermes-dictation"
 
 # 2. ПЛАГИНЫ
 section "ПЛАГИНЫ"
@@ -109,6 +110,7 @@ run() {
     program:packages) bash "$repo/install-packages.sh" ;;
     program:imager) bash "$repo/install-imager.sh" ;;
     program:gui) bash "$repo/install-gui.sh" ;;
+    program:hermes-dictation) bash "$repo/install-hermes-dictation.sh" ;;
     program:*) bash "$repo/install-all.sh" "${1#program:}" ;;
     update:all) bash "$repo/update-all.sh" ;;
     plugin:*) bash "$repo/install-plugin.sh" "${1#plugin:}" ;;
@@ -151,6 +153,7 @@ remove_action() {
     program:packages) bash "$repo/install-packages.sh" --remove ;;
     program:imager) bash "$repo/install-imager.sh" --remove ;;
     program:gui) bash "$repo/install-gui.sh" --remove ;;
+    program:hermes-dictation) bash "$repo/install-hermes-dictation.sh" --remove ;;
     plugin:*) bash "$repo/install-plugin.sh" --remove "${1#plugin:}" ;;
     setting:mouse) bash "$repo/install-mouse.sh" --remove ;;
     setting:nogaps) bash "$repo/install-no-gaps.sh" --remove ;;
@@ -170,7 +173,7 @@ remove_action() {
 
 can_remove() {
   case $1 in
-    program:chrome|program:code|program:telegram|program:tailscale|program:libreoffice|program:papers|program:webapps|program:cryptopro|program:hiddify|program:autoscroll|program:miner|program:hex|program:packages|program:imager|program:gui|plugin:*|setting:mouse|setting:nogaps|setting:sound|setting:autoscroll|setting:keyboard|setting:runtime-autostart|setting:bt-audio|setting:connectivity-check|setting:clipboard-layout|hardware:microscope|hardware:printer|hardware:gpu-unlock)
+    program:chrome|program:code|program:telegram|program:tailscale|program:libreoffice|program:papers|program:webapps|program:cryptopro|program:hiddify|program:autoscroll|program:miner|program:hex|program:packages|program:imager|program:gui|program:hermes-dictation|plugin:*|setting:mouse|setting:nogaps|setting:sound|setting:autoscroll|setting:keyboard|setting:runtime-autostart|setting:bt-audio|setting:connectivity-check|setting:clipboard-layout|hardware:microscope|hardware:printer|hardware:gpu-unlock)
       return 0
       ;;
   esac
@@ -190,7 +193,7 @@ action_only() {
 # графическая оболочка запускает в окне терминала, а не в журнале.
 terminal_only() {
   case $1 in
-    setting:trim|setting:runtime-autostart|setting:github|setting:mail|desktop:snapshot) return 0 ;;
+    setting:trim|setting:runtime-autostart|setting:github|setting:mail|desktop:snapshot|program:hermes-dictation) return 0 ;;
   esac
   return 1
 }
@@ -201,10 +204,27 @@ plugin_id() {
   awk -F'\t' -v name="$1" '$1 == name { print $2; found = 1 } END { exit found ? 0 : 1 }' "$table"
 }
 
+# Модель диктовки Hermes из config.yaml и каталог её весов в кэше Hugging
+# Face: только чтение, для детектора пункта 116.
+hermes_whisper_model() {
+  awk '/^stt:/{s=1; next} /^[^ #]/{s=0} s && /^  local:/{l=1; next} l && /^    model:/{gsub(/["'"'"']/, "", $2); print $2; exit}' \
+    "${HERMES_HOME:-$HOME/.hermes}/config.yaml" 2>/dev/null
+}
+
+hermes_whisper_cache() {
+  local dir
+  case $1 in
+    tiny|small|medium|large-v3) dir="models--Systran--faster-whisper-$1" ;;
+    turbo) dir="models--mobiuslabsgmbh--faster-whisper-large-v3-turbo" ;;
+    *) return 1 ;;
+  esac
+  printf '%s/hub/%s' "${HF_HOME:-$HOME/.cache/huggingface}" "$dir"
+}
+
 # Только чтение состояния: ни один детектор ничего не меняет и не просит
 # пароль. Реестр дополняет детекторы там, где признака на диске нет.
 detect_installed() {
-  local action=$1 name id
+  local action=$1 name id model
   case $action in
     program:chrome) pacman -Q google-chrome >/dev/null 2>&1 ;;
     program:code) pacman -Q visual-studio-code-bin >/dev/null 2>&1 ;;
@@ -222,6 +242,10 @@ detect_installed() {
     program:packages) [[ -x "$local_bin/fpkg" ]] ;;
     program:imager) [[ -x "$local_bin/imager_2.0.12_amd64.AppImage" ]] ;;
     program:gui) [[ -x "$local_bin/omarchy-addons" ]] ;;
+    program:hermes-dictation)
+      model=$(hermes_whisper_model)
+      [[ -n $model && $model != base ]] && [[ -d $(hermes_whisper_cache "$model") ]]
+      ;;
     plugin:*)
       name=${action#plugin:}
       id=$(plugin_id "$name") || return 1

@@ -146,7 +146,7 @@ bash -n addons-menu.sh install-all.sh install-plugin.sh check-updates.sh \
         install-mouse.sh install-no-gaps.sh install-sound-boost.sh \
         install-keyboard.sh restore-desktop.sh install-miner.sh miner/*.sh printer/*.sh install-hex.sh \
         install-packages.sh install-imager.sh install-gpu-unlock.sh install-clipboard-layout.sh \
-        install-gui.sh packages/foreign-packages/install imager/launcher.sh
+        install-gui.sh install-hermes-dictation.sh packages/foreign-packages/install imager/launcher.sh
 bash addons-menu.sh --list
 bash addons-menu.sh --json | jq -e '.items | length > 0'
 bash addons-menu.sh --run 99     # должен вернуть код 2 и объяснить ошибку
@@ -197,6 +197,29 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
   синхронно с прогрессом и выбрал до первого запуска.
 - Модели и настройки Hex остаются в `~/.local/share/hex`; `--remove` удаляет
   только пакет и бэкенд, как `omarchy remove dictation hex`.
+
+## Диктовка Hermes (Whisper)
+
+- Пункт 116 вызывает `install-hermes-dictation.sh`: скачивает модель
+  faster-whisper, пишет её в `stt.local.model`, ставит `stt.language ru`
+  только если язык ещё не задан, и прогревает веса, чтобы первая диктовка
+  не ждала загрузку. Язык и остальные настройки Hermes не перезаписываются.
+- Интерпретатор ищется по `~/.hermes/tools/python-*/bin/python3` и
+  `~/.hermes/installs/*/environments/*/venv/bin/python` с проверкой
+  `import faster_whisper`: у Hermes пакет живёт в окружении, а не в
+  системном python, и путь содержит хеш.
+- Веса лежат в общем кэше Hugging Face (`~/.cache/huggingface/hub`, файлы в
+  `blobs/`), поэтому `--remove` удаляет их через
+  `huggingface_hub.scan_cache_dir().delete_revisions`, а не `rm -rf` каталога
+  модели: иначе симлинки уходят, а место не освобождается. У
+  `CachedRepoInfo` в huggingface_hub 1.x нет `commit_hash` — ревизии берутся
+  из `repo.revisions`.
+- Размер кэша считается `du -shL`: в каталоге модели только симлинки на
+  `blobs`.
+- `--remove` возвращает `stt.local.model = base`; `base` не удаляется
+  никогда, это модель Hermes по умолчанию.
+- Пункт помечен `terminal: true`: установщик спрашивает модель и показывает
+  прогресс загрузки, в журнал окна это не влезает.
 
 ## Раскладка клавиатуры
 
@@ -415,6 +438,7 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
 | `printer/pin.sh` | PIN веб-интерфейса: локальный файл `600`, не в git |
 | `printer/ews-proxy.py` | Локальный прокси, подставляющий `admin` + PIN |
 | `install-hex.sh` | Hex: диктовка с русской моделью GigaAM v3 |
+| `install-hermes-dictation.sh` | Диктовка Hermes: модели Whisper (tiny … large-v3), `--list`, `--status`, `--remove` |
 | `install-packages.sh` | `fpkg` и плагин Folio: `.deb`, `.rpm`, AppImage правой кнопкой |
 | `install-imager.sh` | Raspberry Pi Imager: AppImage и обёртка для Wayland |
 | `imager/` | Закреплённый AppImage, иконка и launcher |
