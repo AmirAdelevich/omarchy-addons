@@ -208,7 +208,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.preferredHeight: visible ? 48 : 0
                 visible: backend.checkingUpdates || backend.updateCount > 0
-                color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.12)
+                color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.20)
 
                 RowLayout {
                     anchors.fill: parent
@@ -225,6 +225,7 @@ ApplicationWindow {
                         font.bold: true
                     }
                     Button {
+                        id: updatesButton
                         objectName: "updatesButton"
                         visible: backend.updateCount > 0 && !backend.checkingUpdates
                         text: qsTr("Update now")
@@ -234,7 +235,9 @@ ApplicationWindow {
                         onClicked: backend.updateAll()
                         contentItem: Label {
                             text: qsTr("Update now")
-                            color: theme.accentForeground
+                            // A disabled highlighted button dims its accent
+                            // fill, and black on that grey is unreadable.
+                            color: updatesButton.enabled ? theme.accentForeground : theme.foreground
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                         }
@@ -465,6 +468,7 @@ ApplicationWindow {
                         onClicked: win.askRemoveSelected()
                     }
                     Button {
+                        id: installButton
                         objectName: "installButton"
                         text: qsTr("Install (%Ln)", "", backend.selectedCount)
                         highlighted: true
@@ -473,7 +477,7 @@ ApplicationWindow {
                         onClicked: backend.installSelected()
                         contentItem: Label {
                             text: qsTr("Install (%Ln)", "", backend.selectedCount)
-                            color: theme.accentForeground
+                            color: installButton.enabled ? theme.accentForeground : theme.foreground
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                         }

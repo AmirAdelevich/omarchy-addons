@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.amiradelevich.omarchy-addons",
   "name": "Omarchy Add-ons",
-  "version": "1.32.0",
+  "version": "1.32.1",
   "author": "AmirAdelevich",
   "description": "Install and remove add-ons from a graphical window or the terminal, update only what was installed here, and restore the saved desktop",
   "kinds": ["bar-widget"],
