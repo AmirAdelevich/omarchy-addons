@@ -3,7 +3,9 @@
 # «ограниченный доступ» в баре, когда интернет на самом деле работает.
 set -euo pipefail
 
-conf=/etc/NetworkManager/conf.d/99-connectivity-check.conf
+conf=/etc/NetworkManager/conf.d/zz-connectivity-check.conf
+# Прежнее имя: читалось до omarchy-connectivity.conf и проигрывало ему.
+legacy=/etc/NetworkManager/conf.d/99-connectivity-check.conf
 primary=http://connectivitycheck.gstatic.com/generate_204
 fallback=http://cp.cloudflare.com/generate_204
 
@@ -27,9 +29,13 @@ reachable() {
 }
 
 current_uri() {
-  if [[ -f $conf ]]; then
-    sed -n 's/^uri=//p' "$conf" | head -n1
-  fi
+  local file
+  for file in "$conf" "$legacy"; do
+    if [[ -f $file ]]; then
+      sed -n 's/^uri=//p' "$file" | head -n1
+      return 0
+    fi
+  done
 }
 
 status() {
@@ -47,11 +53,17 @@ case ${1:-} in
   --help|-h) usage; exit 0 ;;
   --status) status; exit 0 ;;
   --remove)
-    if [[ -f $conf ]]; then
-      backup=$(mktemp "$conf.bak.XXXXXXXX")
-      cp -p -- "$conf" "$backup"
-      sudo rm -f -- "$conf"
-      printf 'Резервная копия: %s\n' "$backup"
+    removed=0
+    for file in "$conf" "$legacy"; do
+      if [[ -f $file ]]; then
+        backup=$(mktemp "$file.bak.XXXXXXXX")
+        cp -p -- "$file" "$backup"
+        sudo rm -f -- "$file"
+        printf 'Резервная копия: %s\n' "$backup"
+        removed=1
+      fi
+    done
+    if [[ $removed -eq 1 ]]; then
       sudo systemctl restart NetworkManager
       sleep 6
       printf 'Проверка возвращена к Omarchy. Состояние: %s\n' \
@@ -75,7 +87,7 @@ if ! reachable "$uri"; then
   fi
 fi
 
-if [[ $(current_uri) == "$uri" ]]; then
+if [[ $(current_uri) == "$uri" && -f $conf ]]; then
   printf 'Уже настроено: %s\n' "$uri"
 else
   if [[ -f $conf ]]; then
@@ -87,8 +99,11 @@ else
     '# Аддон omarchy-addons: проверка доступа в интернет.' \
     '# NetworkManager считает связь полной только при 204 или пустом 200.' \
     '# Родной адрес Omarchy у части провайдеров недоступен.' \
+    '# Имя zz-* обязательно: conf.d читается по алфавиту, и файл должен идти' \
+    '# после omarchy-connectivity.conf, иначе побеждает адрес Omarchy.' \
     '[connectivity]' \
     "uri=$uri" | sudo tee "$conf" >/dev/null
+  sudo rm -f -- "$legacy"
   printf 'Записано: %s\n' "$conf"
   sudo systemctl restart NetworkManager
   sleep 6

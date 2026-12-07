@@ -260,7 +260,7 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
 ## Проверка интернета
 
 - Пункт 312 вызывает `install-connectivity-check.sh`: кладёт
-  `/etc/NetworkManager/conf.d/99-connectivity-check.conf` с адресом, который
+  `/etc/NetworkManager/conf.d/zz-connectivity-check.conf` с адресом, который
   отдаёт 204 (`connectivitycheck.gstatic.com`, резерв — `cp.cloudflare.com`).
 - Причина ложного «ограниченный доступ»: NetworkManager считает связь полной
   только при 204 или пустом 200; всё остальное — captive portal. Родной адрес

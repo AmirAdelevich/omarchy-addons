@@ -591,7 +591,7 @@ portal и показывает «ограничено».
 и значок горит красным на всех машинах с Omarchy в этой сети.
 
 Пункт **312** (можно вводить `3.12`) кладёт отдельный drop-in
-`/etc/NetworkManager/conf.d/99-connectivity-check.conf` с адресом, который
+`/etc/NetworkManager/conf.d/zz-connectivity-check.conf` с адресом, который
 отдаёт 204:
 
 ```
@@ -599,10 +599,12 @@ portal и показывает «ограничено».
 uri=http://connectivitycheck.gstatic.com/generate_204
 ```
 
-Файл `99-*` читается после `omarchy-connectivity.conf` и перекрывает его. Он не
-принадлежит ни одному пакету, поэтому `omarchy update` его не удаляет — в
-отличие от правки самого `omarchy-connectivity.conf`, которая живёт до
-следующего обновления.
+Префикс `zz-` обязателен: NetworkManager читает `conf.d` по алфавиту и берёт
+последнее значение `uri`. Файл `zz-*` идёт после `omarchy-connectivity.conf` и
+перекрывает его; прежнее имя `99-*` сортировалось раньше и потому не работало —
+установщик удаляет его при записи. Сам drop-in не принадлежит ни одному
+пакету, поэтому `omarchy update` его не трогает — в отличие от правки
+`omarchy-connectivity.conf`, которая живёт до следующего обновления.
 
 ```bash
 bash install-connectivity-check.sh            # поставить и проверить
