@@ -194,6 +194,29 @@ private slots:
         QVERIFY(!readAll(dir.path() + "/calls.log").contains("--install"));
     }
 
+    void togglingDoesNotResetTheListModel() {
+        QTemporaryDir dir;
+        QVERIFY(!fakeMenu(dir.path()).isEmpty());
+        QVERIFY(!fakeSudo(dir.path()).isEmpty());
+        QVERIFY(write(dir.path() + "/menu.json", menuJson().toUtf8()));
+
+        Backend backend(dir.path(), dir.path() + "/sudo");
+        QTRY_VERIFY(!backend.rows().isEmpty());
+        // Let the read-only update check finish before counting rowsChanged.
+        QTest::qWait(300);
+
+        QSignalSpy rows(&backend, &Backend::rowsChanged);
+        QSignalSpy selection(&backend, &Backend::selectionChanged);
+        backend.toggle("11");
+        QCOMPARE(rows.count(), 0);
+        QCOMPARE(selection.count(), 1);
+        QVERIFY(backend.selection().contains("11"));
+
+        backend.selectNone();
+        QCOMPARE(rows.count(), 0);
+        QVERIFY(backend.selection().isEmpty());
+    }
+
     void removesTheSelectedItemsInOneBatch() {
         QTemporaryDir dir;
         QVERIFY(!fakeMenu(dir.path()).isEmpty());
@@ -315,6 +338,20 @@ private slots:
         auto *list = item(window->contentItem(), "list");
         QVERIFY(list);
         QCOMPARE(list->property("count").toInt(), 5);
+
+        // Selecting a row must not rebuild the model: a reset would scroll the
+        // list back to the first section.
+        list->setProperty("contentY", 60);
+        const qreal y = list->property("contentY").toReal();
+        backend.toggle("11");
+        QTest::qWait(100);
+        QCOMPARE(list->property("contentY").toReal(), y);
+        auto *check = item(window->contentItem(), "check-11");
+        QVERIFY(check);
+        QVERIFY(check->property("checked").toBool());
+        backend.selectNone();
+        QTRY_VERIFY(!check->property("checked").toBool());
+        QCOMPARE(backend.selectedCount(), 0);
 
         auto *field = item(window->contentItem(), "passwordField");
         QVERIFY(field);

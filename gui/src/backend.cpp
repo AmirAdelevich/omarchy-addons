@@ -170,11 +170,17 @@ void Backend::rebuildRows() {
         row.insert("terminal", entry.terminal);
         row.insert("actionOnly", !entry.installable);
         row.insert("update", entry.action == "update:all");
-        row.insert("selected", m_selected.contains(entry.key));
         row.insert("updateAvailable", m_updateReasons.contains(entry.key));
         row.insert("updateReason", m_updateReasons.value(entry.key));
         m_rows.append(row);
     }
+}
+
+QVariantMap Backend::selection() const {
+    QVariantMap selected;
+    for (const QString &key : m_selected)
+        selected.insert(key, true);
+    return selected;
 }
 
 void Backend::toggle(const QString &key) {
@@ -185,8 +191,8 @@ void Backend::toggle(const QString &key) {
         m_selected.remove(key);
     else
         m_selected.insert(key);
-    rebuildRows();
-    emit rowsChanged();
+    // No model rebuild: a reset scrolls the list back to the top, and the
+    // click that toggled the checkbox is often below the fold.
     emit selectionChanged();
 }
 
@@ -194,8 +200,6 @@ void Backend::selectNone() {
     if (m_selected.isEmpty())
         return;
     m_selected.clear();
-    rebuildRows();
-    emit rowsChanged();
     emit selectionChanged();
 }
 

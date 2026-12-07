@@ -7,6 +7,7 @@
 #include <QString>
 #include <QStringList>
 #include <QVariantList>
+#include <QVariantMap>
 #include <QVector>
 
 // The add-ons menu as data for the window: it asks addons-menu.sh for the list
@@ -16,6 +17,7 @@ class Backend : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList rows READ rows NOTIFY rowsChanged)
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
+    Q_PROPERTY(QVariantMap selection READ selection NOTIFY selectionChanged)
     Q_PROPERTY(int installedCount READ installedCount NOTIFY rowsChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(bool passwordSaved READ passwordSaved NOTIFY passwordSavedChanged)
@@ -34,6 +36,7 @@ public:
 
     QVariantList rows() const { return m_rows; }
     int selectedCount() const { return m_selected.size(); }
+    QVariantMap selection() const;
     int installedCount() const;
     bool busy() const { return m_busy; }
     bool passwordSaved() const { return !m_password.isEmpty(); }

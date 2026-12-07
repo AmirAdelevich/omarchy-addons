@@ -54,6 +54,15 @@ ApplicationWindow {
                 passwordField.text = ""
             }
         }
+        // The list is rebuilt when installed state or updates arrive; keep the
+        // reader where they were instead of jumping to the first section.
+        function onRowsChanged() {
+            const y = list.contentY
+            Qt.callLater(function() {
+                const limit = Math.max(0, list.contentHeight - list.height)
+                list.contentY = Math.min(y, limit)
+            })
+        }
     }
 
     Item {
@@ -279,7 +288,7 @@ ApplicationWindow {
                     Rectangle {
                         visible: modelData.type === "item"
                         anchors.fill: parent
-                        color: modelData.type === "item" && modelData.selected
+                        color: modelData.type === "item" && backend.selection[modelData.key] === true
                                ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.10)
                                : "transparent"
 
@@ -290,11 +299,21 @@ ApplicationWindow {
                             spacing: 8
 
                             CheckBox {
+                                id: rowCheck
+                                objectName: "check-" + modelData.key
                                 visible: modelData.type === "item" && modelData.installable && !modelData.terminal
-                                checked: modelData.type === "item" && modelData.selected
                                 enabled: !backend.busy
                                 Material.roundedScale: theme.radius
                                 onToggled: backend.toggle(modelData.key)
+                                // A click breaks a direct `checked:` binding; the
+                                // Binding element re-applies it when the selection
+                                // changes, including "Clear selection".
+                                Binding {
+                                    target: rowCheck
+                                    property: "checked"
+                                    value: modelData.type === "item" && backend.selection[modelData.key] === true
+                                    restoreMode: Binding.RestoreBindingOrValue
+                                }
                             }
 
                             ColumnLayout {
