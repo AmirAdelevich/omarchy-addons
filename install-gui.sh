@@ -27,9 +27,14 @@ installed_binary="$HOME/.local/bin/omarchy-addons"
 case "${1:-}" in
   --remove|--uninstall)
     removed=0
+    if [[ -e $installed_binary || -e $HOME/.local/share/applications/omarchy-addons.desktop ]]; then
+      removed=1
+    fi
     if [[ -f $build_dir/install_manifest.txt ]]; then
       while IFS= read -r file; do
-        [[ -n $file ]] && rm -f -- "$file" && removed=1
+        if [[ -n $file ]]; then
+          rm -f -- "$file"
+        fi
       done < "$build_dir/install_manifest.txt"
       rm -f -- "$build_dir/install_manifest.txt"
     fi
