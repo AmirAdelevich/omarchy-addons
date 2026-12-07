@@ -64,6 +64,7 @@ item "GitHub: вход, SSH-ключ для git и подпись коммито
 item "Почта: подключить Яндекс и Gmail (himalaya)" "setting:mail"
 item "Bluetooth-наушники: качественный звук (A2DP)" "setting:bt-audio"
 item "Проверка интернета: убрать ложное «ограниченный доступ»" "setting:connectivity-check"
+item "Копирование и вставка: работают при русской раскладке" "setting:clipboard-layout"
 
 # 4. ОБОРУДОВАНИЕ
 section "ОБОРУДОВАНИЕ"
@@ -100,6 +101,7 @@ run() {
     setting:mail) bash "$repo/install-mail.sh" ;;
     setting:bt-audio) bash "$repo/install-bt-audio.sh" ;;
     setting:connectivity-check) bash "$repo/install-connectivity-check.sh" ;;
+    setting:clipboard-layout) bash "$repo/install-clipboard-layout.sh" ;;
     hardware:fans) bash "$repo/restore-desktop.sh" --fan-only ;;
     hardware:microscope) bash "$repo/install-all.sh" microscope ;;
     hardware:printer) bash "$repo/printer/install.sh" ;;

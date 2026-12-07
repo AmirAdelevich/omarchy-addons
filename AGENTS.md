@@ -88,7 +88,7 @@
 bash -n addons-menu.sh install-all.sh install-plugin.sh \
         install-mouse.sh install-no-gaps.sh install-sound-boost.sh \
         install-keyboard.sh restore-desktop.sh install-miner.sh miner/*.sh printer/*.sh install-hex.sh \
-        install-packages.sh install-imager.sh install-gpu-unlock.sh packages/foreign-packages/install imager/launcher.sh
+        install-packages.sh install-imager.sh install-gpu-unlock.sh install-clipboard-layout.sh packages/foreign-packages/install imager/launcher.sh
 bash addons-menu.sh --list
 bash addons-menu.sh --run 99     # должен вернуть код 2 и объяснить ошибку
 ```
@@ -298,6 +298,27 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
   нагрузка держит 45.9 TFLOPS. Декод токенов не ускоряется, квантованные GGUF
   почти тоже — не обещать прирост там, где его нет.
 
+## Копирование и вставка при русской раскладке
+
+- Пункт 313 вызывает `install-clipboard-layout.sh`: кладёт
+  `~/.config/hypr/clipboard-layout.lua` из `clipboard/` и дописывает
+  `require("hypr.clipboard-layout")` в `hyprland.lua` сразу после
+  `require("hypr.bindings")`, затем делает `hyprctl reload`.
+- Причина поломки: Omarchy шлёт `CTRL+C` / `CTRL+SHIFT+V` по **имени** клавиши, а
+  Hyprland ищет имя в текущей раскладке. В русской раскладке `C`/`V` нет,
+  dispatch возвращает `send_key_state: key not found` и ничего не отправляет.
+- Лечится кодом клавиши: `code:38` = A, `code:53` = X, `code:54` = C,
+  `code:55` = V (код XKB = код evdev + 8; проверено на 4060-машине: `code:54`
+  даёт 0x03, `code:38` даёт 0x01, `CTRL SHIFT code:55` вставляется в foot).
+- Перекрытие делается через `o.rebind` (unbind + bind): новая привязка на тот же
+  аккорд старую не заменяет, дубликаты молча не срабатывают.
+- Не править `/usr/share/omarchy/default/hypr/bindings/clipboard.lua` — файл
+  принадлежит пакету и вернётся при обновлении.
+- Проверка: `hyprctl binds -j | grep -c '"description": "Universal paste"'`
+  должно быть ровно 1; на русской раскладке `SUPER+V` в foot вставляет текст.
+- `--remove` убирает файл и строку `require` (с копией `hyprland.lua`) и
+  перезагружает конфиг.
+
 ## Версии и релиз
 
 - `manifest.json` — версия аддона. Меняется при любом видимом для
@@ -335,6 +356,8 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
 | `install-imager.sh` | Raspberry Pi Imager: AppImage и обёртка для Wayland |
 | `imager/` | Закреплённый AppImage, иконка и launcher |
 | `install-gpu-unlock.sh` | Разлочка тензорных ядер GeForce: пакеты, cmdline, образ, `--status`, `--bench`, `--remove` |
+| `install-clipboard-layout.sh` | `SUPER+C`/`SUPER+V` при любой раскладке: клавиши по коду, `--status`, `--remove` |
+| `clipboard/clipboard-layout.lua` | Перекрытие universal copy/paste/cut/select-all в Hyprland |
 | `packages/fpkg` | Инструмент `fpkg`: сборка pacman-пакета, проверки, установка |
 | `packages/foreign-packages/` | Плагин Folio: манифест, команда, иконка, ru/en |
 | `restore-desktop.sh` | Снимок рабочего стола, профиль вентиляторов |
