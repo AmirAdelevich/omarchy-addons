@@ -52,12 +52,24 @@ trap cleanup EXIT
 ensure_bundle() {
   [[ -n $tmp ]] && return 0
   require curl unzip sha256sum
+  local sum='753ade4004c9ae9067567140d584f756acddb36ced9a19ed7aa539248f814efd'
+  local cache="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy-addons/crypto-bundle"
   tmp=$(mktemp -d)
-  curl --fail --location --retry 3 --output "$tmp/arch-crypto-setup.zip" \
-    https://github.com/AmirAdelevich/omarchy-addons/releases/download/crypto-bundle-v1/arch-crypto-setup.zip
+  # Бандл весит 205 МБ и не меняется; качать его на каждый запуск пункта 113
+  # незачем. Кэш проверяется по тому же sha256, что и скачанный файл.
+  if [[ -f $cache/arch-crypto-setup.zip ]] &&
+    [[ $(sha256sum "$cache/arch-crypto-setup.zip" | cut -d' ' -f1) == "$sum" ]]; then
+    echo 'Бандл КриптоПро из кэша.'
+    cp -- "$cache/arch-crypto-setup.zip" "$tmp/"
+  else
+    curl --fail --location --retry 3 --output "$tmp/arch-crypto-setup.zip" \
+      https://github.com/AmirAdelevich/omarchy-addons/releases/download/crypto-bundle-v1/arch-crypto-setup.zip
+    mkdir -p "$cache"
+    cp -- "$tmp/arch-crypto-setup.zip" "$cache/" 2>/dev/null || true
+  fi
   (
     cd "$tmp"
-    echo '753ade4004c9ae9067567140d584f756acddb36ced9a19ed7aa539248f814efd  arch-crypto-setup.zip' | sha256sum -c -
+    echo "$sum  arch-crypto-setup.zip" | sha256sum -c -
     unzip -q arch-crypto-setup.zip
     cd arch-crypto-setup
     sha256sum -c SHA256SUMS
@@ -112,11 +124,26 @@ install_cryptopro() {
   ensure_bundle
   # --noconfirm и < /dev/null: из пункта 113 установщик идёт в цикле, и вопрос
   # pacman «Приступить к установке?» выхватывал следующую строку списка пунктов.
-  # Уже стоящая версия может быть новее бандла: откат pacman не делает — это
-  # нормально, ниже печатаем, что осталось.
-  sudo pacman -U --needed --noconfirm </dev/null \
+  # Пакет из бандла не ставим, если в системе уже новее: откат версии pacman с
+  # --noconfirm делает молча, а обновление такого не ждёт.
+  local pkgs=() f name ver have
+  for f in \
     "$tmp/arch-crypto-setup/packages/jacartauc-3.3.6.3921-1-x86_64.pkg.tar.zst" \
-    "$tmp/arch-crypto-setup/packages/cryptopro-csp-k1-5.0.13600-2-x86_64.pkg.tar.zst"
+    "$tmp/arch-crypto-setup/packages/cryptopro-csp-k1-5.0.13600-2-x86_64.pkg.tar.zst"; do
+    name=$(LC_ALL=C pacman -Qip "$f" 2>/dev/null | sed -n 's/^Name  *: //p')
+    ver=$(LC_ALL=C pacman -Qip "$f" 2>/dev/null | sed -n 's/^Version  *: //p')
+    have=$(pacman -Q "$name" 2>/dev/null | awk '{print $2}')
+    if [[ -n $have && -n $ver ]] && (($(vercmp "$have" "$ver") > 0)); then
+      printf '   %s: стоит %s, в бандле %s — оставляю как есть\n' "$name" "$have" "$ver"
+    else
+      pkgs+=("$f")
+    fi
+  done
+  if ((${#pkgs[@]})); then
+    sudo pacman -U --needed --noconfirm </dev/null "${pkgs[@]}"
+  else
+    echo '   ставить нечего: всё уже не старее бандла'
+  fi
   pacman -Q jacartauc cryptopro-csp-k1 2>/dev/null | sed 's/^/   оставлено: /'
   sudo systemctl enable --now pcscd.socket
   sudo install -D -m 644 "$tmp/arch-crypto-setup/cryptopro-cades-chrome.json" \
