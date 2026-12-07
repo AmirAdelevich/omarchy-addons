@@ -95,7 +95,6 @@ ApplicationWindow {
                     }
                     Button {
                         text: qsTr("Update installed")
-                        flat: true
                         enabled: !backend.busy && backend.passwordSaved
                         Material.roundedScale: theme.radius
                         onClicked: backend.updateAll()
@@ -205,7 +204,10 @@ ApplicationWindow {
                 clip: true
                 model: backend.rows
                 spacing: 0
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: ScrollBar {
+                    policy: ScrollBar.AlwaysOn
+                    width: 10
+                }
 
                 delegate: Item {
                     required property var modelData
@@ -374,7 +376,6 @@ ApplicationWindow {
                     }
                     Button {
                         text: qsTr("Log")
-                        flat: true
                         checkable: true
                         checked: win.showLog
                         Material.roundedScale: theme.radius
