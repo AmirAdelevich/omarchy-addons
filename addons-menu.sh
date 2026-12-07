@@ -2,15 +2,32 @@
 # Add-ons menu: features are grouped into numbered blocks, and each item has
 # its own number inside its block. The answer may list several numbers
 # separated by spaces, for example "1.3 2.1 3.2".
+#
+# Besides the interactive menu the same numbers drive the graphical shell:
+#   --json       список пунктов, их состояние и что с ними можно сделать;
+#   --install    поставить выбранные пункты (пакетно);
+#   --remove     удалить выбранные пункты (пакетно);
+#   --installed  пункты, поставленные отсюда и всё ещё стоящие;
+#   --adopt      занести в реестр то, что уже стоит на машине.
 set -uo pipefail
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd) || exit 1
 version=$(sed -n 's/^[[:space:]]*"version": "\([^"]*\)",$/\1/p' "$repo/manifest.json" | head -n 1)
 
+config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy-addons"
+installed_file="$state_dir/installed.tsv"
+local_bin="$HOME/.local/bin"
+plugins_dir="$config_home/omarchy/plugins"
+apps_dir="$data_home/applications"
+
 sections=()
 items_sec=()
 items_label=()
 items_action=()
+items_key=()
+section_count=()
 current=-1
 
 section() {
@@ -19,9 +36,13 @@ section() {
 }
 
 item() {
+  local n
+  n=$(( ${section_count[current]:-0} + 1 ))
+  section_count[current]=$n
   items_sec+=("$current")
   items_label+=("$1")
   items_action+=("$2")
+  items_key+=("$((current + 1))${n}")
 }
 
 # 1. ПРОГРАММЫ
@@ -38,8 +59,9 @@ item "Hiddify: приложение и панель в баре" "program:hiddif
 item "Майнер Kryptex (SRBMiner)" "program:miner"
 item "Hex: диктовка на русском (GigaAM v3)" "program:hex"
 item "Пакеты .deb, .rpm и AppImage: правой кнопкой (Folio)" "program:packages"
-item "Обновить всё: аддон, плагины, программы и настройки" "update:all"
+item "Обновить всё: аддон и установленные здесь программы" "update:all"
 item "Raspberry Pi Imager: запись SD-карт" "program:imager"
+item "Графическое приложение: список с галочками и паролем sudo" "program:gui"
 
 # 2. ПЛАГИНЫ
 section "ПЛАГИНЫ"
@@ -86,6 +108,7 @@ run() {
     program:hex) bash "$repo/install-hex.sh" ;;
     program:packages) bash "$repo/install-packages.sh" ;;
     program:imager) bash "$repo/install-imager.sh" ;;
+    program:gui) bash "$repo/install-gui.sh" ;;
     program:*) bash "$repo/install-all.sh" "${1#program:}" ;;
     update:all) bash "$repo/update-all.sh" ;;
     plugin:*) bash "$repo/install-plugin.sh" "${1#plugin:}" ;;
@@ -115,6 +138,169 @@ run() {
       return 2
       ;;
   esac
+}
+
+# Удаление пункта. Возвращает 2, если удалять нечего или нечем.
+remove_action() {
+  case $1 in
+    program:chrome|program:code|program:telegram|program:tailscale|program:libreoffice|program:papers|program:webapps|program:cryptopro|program:hiddify|program:autoscroll)
+      bash "$repo/install-all.sh" --remove "${1#program:}"
+      ;;
+    program:miner) bash "$repo/install-miner.sh" --remove ;;
+    program:hex) bash "$repo/install-hex.sh" --remove ;;
+    program:packages) bash "$repo/install-packages.sh" --remove ;;
+    program:imager) bash "$repo/install-imager.sh" --remove ;;
+    program:gui) bash "$repo/install-gui.sh" --remove ;;
+    plugin:*) bash "$repo/install-plugin.sh" --remove "${1#plugin:}" ;;
+    setting:mouse) bash "$repo/install-mouse.sh" --remove ;;
+    setting:nogaps) bash "$repo/install-no-gaps.sh" --remove ;;
+    setting:sound) bash "$repo/install-sound-boost.sh" --remove ;;
+    setting:autoscroll) bash "$repo/install-all.sh" --remove autoscroll ;;
+    setting:keyboard) bash "$repo/install-keyboard.sh" --remove ;;
+    setting:runtime-autostart) bash "$repo/install-runtime-settings.sh" autostart off ;;
+    setting:bt-audio) bash "$repo/install-bt-audio.sh" --remove ;;
+    setting:connectivity-check) bash "$repo/install-connectivity-check.sh" --remove ;;
+    setting:clipboard-layout) bash "$repo/install-clipboard-layout.sh" --remove ;;
+    hardware:microscope) bash "$repo/microscope/uninstall.sh" ;;
+    hardware:printer) bash "$repo/printer/install.sh" --remove ;;
+    hardware:gpu-unlock) bash "$repo/install-gpu-unlock.sh" --remove ;;
+    *) return 2 ;;
+  esac
+}
+
+can_remove() {
+  case $1 in
+    program:chrome|program:code|program:telegram|program:tailscale|program:libreoffice|program:papers|program:webapps|program:cryptopro|program:hiddify|program:autoscroll|program:miner|program:hex|program:packages|program:imager|program:gui|plugin:*|setting:mouse|setting:nogaps|setting:sound|setting:autoscroll|setting:keyboard|setting:runtime-autostart|setting:bt-audio|setting:connectivity-check|setting:clipboard-layout|hardware:microscope|hardware:printer|hardware:gpu-unlock)
+      return 0
+      ;;
+  esac
+  return 1
+}
+
+# Пункты, которые ничего не ставят: показывают состояние, обновляют или
+# открывают страницу.
+action_only() {
+  case $1 in
+    update:all|hardware:printer-status|hardware:printer-web|hardware:printer-pin) return 0 ;;
+  esac
+  return 1
+}
+
+# Пункты, которые спрашивают ответ в терминале или открывают браузер: их
+# графическая оболочка запускает в окне терминала, а не в журнале.
+terminal_only() {
+  case $1 in
+    setting:trim|setting:runtime-autostart|setting:github|setting:mail|desktop:snapshot) return 0 ;;
+  esac
+  return 1
+}
+
+plugin_id() {
+  local table="$repo/plugins.tsv"
+  [[ -f $table ]] || return 1
+  awk -F'\t' -v name="$1" '$1 == name { print $2; found = 1 } END { exit found ? 0 : 1 }' "$table"
+}
+
+# Только чтение состояния: ни один детектор ничего не меняет и не просит
+# пароль. Реестр дополняет детекторы там, где признака на диске нет.
+detect_installed() {
+  local action=$1 name id
+  case $action in
+    program:chrome) pacman -Q google-chrome >/dev/null 2>&1 ;;
+    program:code) pacman -Q visual-studio-code-bin >/dev/null 2>&1 ;;
+    program:telegram) pacman -Q telegram-desktop >/dev/null 2>&1 || pacman -Q telegram-desktop-bin >/dev/null 2>&1 ;;
+    program:tailscale) pacman -Q tailscale >/dev/null 2>&1 ;;
+    program:libreoffice) pacman -Q libreoffice-fresh >/dev/null 2>&1 || pacman -Q libreoffice-still >/dev/null 2>&1 ;;
+    program:papers) pacman -Q papers >/dev/null 2>&1 ;;
+    program:webapps)
+      [[ -f "$apps_dir/Google Photos.desktop" && -f "$apps_dir/Google Drive.desktop" && -f "$apps_dir/Google Messages.desktop" ]]
+      ;;
+    program:cryptopro) pacman -Q cryptopro-csp-k1 >/dev/null 2>&1 ;;
+    program:hiddify) pacman -Q hiddify >/dev/null 2>&1 || pacman -Q hiddify-app-bin >/dev/null 2>&1 ;;
+    program:miner) [[ -d "$data_home/kryptex-miner" ]] ;;
+    program:hex) pacman -Q hex-bin >/dev/null 2>&1 ;;
+    program:packages) [[ -x "$local_bin/fpkg" ]] ;;
+    program:imager) [[ -x "$local_bin/imager_2.0.12_amd64.AppImage" ]] ;;
+    program:gui) [[ -x "$local_bin/omarchy-addons" ]] ;;
+    plugin:*)
+      name=${action#plugin:}
+      id=$(plugin_id "$name") || return 1
+      [[ -d "$plugins_dir/$id" ]]
+      ;;
+    setting:mouse) grep -Fq 'sensitivity = 0, accel_profile = "flat"' "$config_home/hypr/input.lua" 2>/dev/null ;;
+    setting:nogaps) grep -Fq 'gaps_in = 0' "$config_home/hypr/looknfeel.lua" 2>/dev/null ;;
+    setting:sound) [[ -f "$config_home/pipewire/loudness-boost.conf.d/90-boost.conf" ]] ;;
+    setting:autoscroll) grep -Fq 'MiddleClickAutoscroll' "$config_home/chrome-flags.conf" 2>/dev/null ;;
+    setting:default-browser)
+      [[ $(env -u BROWSER xdg-settings get default-web-browser 2>/dev/null) == google-chrome.desktop ]]
+      ;;
+    setting:runtime-autostart) systemctl --user is-enabled chrome-parser-guard.service >/dev/null 2>&1 ;;
+    setting:keyboard) grep -Fq 'grp:lalt_lshift_toggle' "$config_home/hypr/input.lua" 2>/dev/null ;;
+    setting:github) command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1 ;;
+    setting:mail) [[ -f "$config_home/himalaya/config.toml" ]] ;;
+    setting:connectivity-check) [[ -f /etc/NetworkManager/conf.d/zz-connectivity-check.conf ]] ;;
+    setting:clipboard-layout) [[ -f "$config_home/hypr/clipboard-layout.lua" ]] ;;
+    hardware:fans) [[ -x /usr/local/libexec/omarchy-fan ]] ;;
+    hardware:microscope) [[ -x "$local_bin/microscope" ]] ;;
+    hardware:printer) lpstat -v HP-SmartTank-580 >/dev/null 2>&1 ;;
+    hardware:gpu-unlock) pacman -Q gpu-unlock-dkms >/dev/null 2>&1 ;;
+    *) return 1 ;;
+  esac
+}
+
+registry_has() {
+  [[ -f $installed_file ]] || return 1
+  awk -F'\t' -v key="$1" '$1 == key { found = 1 } END { exit found ? 0 : 1 }' "$installed_file"
+}
+
+mark_installed() {
+  local key=$1
+  registry_has "$key" && return 0
+  mkdir -p "$state_dir"
+  printf '%s\t%s\n' "$key" "$(date +%Y-%m-%dT%H:%M:%S)" >> "$installed_file"
+}
+
+unmark_installed() {
+  local key=$1
+  [[ -f $installed_file ]] || return 0
+  awk -F'\t' -v key="$key" '$1 != key' "$installed_file" > "$installed_file.tmp" &&
+    mv -- "$installed_file.tmp" "$installed_file"
+}
+
+item_installed() {
+  local action=$1 key=$2
+  registry_has "$key" && return 0
+  detect_installed "$action"
+}
+
+json_escape() {
+  local text=${1//\\/\\\\}
+  text=${text//\"/\\\"}
+  printf '%s' "$text"
+}
+
+json_bool() { if "$@"; then printf 'true'; else printf 'false'; fi; }
+
+json_not_bool() { if "$@"; then printf 'false'; else printf 'true'; fi; }
+
+print_json() {
+  local i first=1 sec=0
+  printf '{\n  "name": "Omarchy Add-ons",\n  "version": "%s",\n  "items": [' "$(json_escape "$version")"
+  for i in "${!items_label[@]}"; do
+    (( first )) || printf ','
+    first=0
+    sec=${items_sec[i]}
+    printf '\n    {"key": "%s", "section": "%s", "label": "%s", "action": "%s", "installable": %s, "removable": %s, "installed": %s, "terminal": %s}' \
+      "${items_key[i]}" \
+      "$(json_escape "${sections[sec]}")" \
+      "$(json_escape "${items_label[i]}")" \
+      "$(json_escape "${items_action[i]}")" \
+      "$(json_not_bool action_only "${items_action[i]}")" \
+      "$(json_bool can_remove "${items_action[i]}")" \
+      "$(json_bool item_installed "${items_action[i]}" "${items_key[i]}")" \
+      "$(json_bool terminal_only "${items_action[i]}")"
+  done
+  printf '\n  ]\n}\n'
 }
 
 # Number of items in a 1-based section number.
@@ -157,7 +343,8 @@ print_menu() {
   done
   printf '\nПиши блок и пункт подряд: 21 — плагин Fans, 34 — прокрутка колёсиком, 311 — звук в Bluetooth-наушниках, 43 — принтер и сканер.\n'
   printf 'Можно и через точку: 2.1, 3.5. Пункты блока 1, а также 34 и 35 ставят только выбранное.\n'
-  printf 'Пункт 51 заменяет настройки и сохраняет резервную копию.\n'
+  printf 'Пункт 113 обновляет аддон и только то, что поставлено отсюда.\n'
+  printf 'Пункт 115 ставит графическое приложение с галочками и одним паролем sudo.\n'
   printf 'Для пакетов и системных настроек может понадобиться sudo.\n'
 }
 
@@ -224,16 +411,19 @@ collect_picks() {
 }
 
 run_picks() {
-  local k status=0 idx key
+  local k status=0 idx key action
   local -a failed=()
   local -A seen=()
   for k in "${!picks[@]}"; do
     idx=${picks[k]}
     key=${pick_keys[k]}
+    action=${items_action[idx]}
     [[ -n ${seen[$idx]:-} ]] && continue
     seen[$idx]=1
     printf '\n=== %s. %s ===\n' "$key" "${items_label[idx]}"
-    if ! run "${items_action[idx]}"; then
+    if run "$action"; then
+      action_only "$action" || mark_installed "$key"
+    else
       failed+=("$key")
       status=1
     fi
@@ -244,6 +434,74 @@ run_picks() {
     printf '\nГотово.\n'
   fi
   return $status
+}
+
+remove_picks() {
+  local k status=0 idx key action
+  local -a failed=() skipped=()
+  local -A seen=()
+  for k in "${!picks[@]}"; do
+    idx=${picks[k]}
+    key=${pick_keys[k]}
+    action=${items_action[idx]}
+    [[ -n ${seen[$idx]:-} ]] && continue
+    seen[$idx]=1
+    if ! can_remove "$action"; then
+      printf '\n=== %s. %s ===\n' "$key" "${items_label[idx]}"
+      printf 'Этот пункт не удаляется: у него нет обратного действия.\n' >&2
+      skipped+=("$key")
+      status=1
+      continue
+    fi
+    printf '\n=== %s. %s ===\n' "$key" "${items_label[idx]}"
+    if remove_action "$action"; then
+      unmark_installed "$key"
+    else
+      failed+=("$key")
+      status=1
+    fi
+  done
+  if (( ${#skipped[@]} )); then
+    printf '\nБез обратного действия: %s\n' "${skipped[*]}" >&2
+  fi
+  if (( ${#failed[@]} )); then
+    printf '\nС ошибкой: %s\n' "${failed[*]}" >&2
+  elif (( ${#skipped[@]} == 0 )); then
+    printf '\nГотово.\n'
+  fi
+  return $status
+}
+
+# Пункты, которые ставятся установщиками и обновляются повторной установкой.
+updatable() {
+  case $1 in
+    program:*|plugin:*|hardware:*) ! action_only "$1" ;;
+    *) return 1 ;;
+  esac
+}
+
+adopt_installed() {
+  local i action key
+  for i in "${!items_label[@]}"; do
+    action=${items_action[i]}
+    key=${items_key[i]}
+    updatable "$action" || continue
+    detect_installed "$action" || continue
+    mark_installed "$key"
+  done
+}
+
+print_installed() {
+  local i action key
+  for i in "${!items_label[@]}"; do
+    action=${items_action[i]}
+    key=${items_key[i]}
+    registry_has "$key" || continue
+    updatable "$action" || continue
+    # Реестр может отставать от машины: удалённое вручную не «обновляем».
+    detect_installed "$action" || continue
+    printf '%s\t%s\t%s\n' "$key" "$action" "${items_label[i]}"
+  done
 }
 
 # Read from the controlling terminal when there is one, so the menu still
@@ -273,6 +531,9 @@ interactive() {
 
 case "${1:-}" in
   --list) print_menu ;;
+  --json) print_json ;;
+  --adopt) adopt_installed ;;
+  --installed) print_installed ;;
   --run)
     shift
     if (( $# == 0 )); then
@@ -281,6 +542,18 @@ case "${1:-}" in
     fi
     collect_picks "$@" || exit 2
     run_picks
+    ;;
+  --install)
+    shift
+    (( $# > 0 )) || { printf 'Нужны номера пунктов.\n' >&2; exit 2; }
+    collect_picks "$@" || exit 2
+    run_picks
+    ;;
+  --remove)
+    shift
+    (( $# > 0 )) || { printf 'Нужны номера пунктов.\n' >&2; exit 2; }
+    collect_picks "$@" || exit 2
+    remove_picks
     ;;
   ''|--menu) interactive ;;
   -h|--help) print_menu ;;

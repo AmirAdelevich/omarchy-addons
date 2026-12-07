@@ -2,14 +2,14 @@
   "schemaVersion": 1,
   "id": "io.github.amiradelevich.omarchy-addons",
   "name": "Omarchy Add-ons",
-  "version": "1.29.0",
+  "version": "1.30.0",
   "author": "AmirAdelevich",
-  "description": "Install applications and Omarchy add-ons, configure system runtime settings, and restore the saved desktop",
+  "description": "Install and remove add-ons from a graphical window or the terminal, update only what was installed here, and restore the saved desktop",
   "kinds": ["bar-widget"],
   "entryPoints": { "barWidget": "BarWidget.qml" },
   "barWidget": {
     "displayName": "Omarchy Add-ons",
-    "description": "Open the installation menu in a terminal",
+    "description": "Open the add-ons window, or the terminal menu until it is installed",
     "category": "System",
     "defaultSection": "right",
     "allowMultiple": false

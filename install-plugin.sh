@@ -23,6 +23,8 @@ usage() {
   bash install-plugin.sh links     сайты в браузере по умолчанию
   bash install-plugin.sh github    GitHub: уведомления, PR и Issues в баре
   bash install-plugin.sh list      список плагинов
+  bash install-plugin.sh --remove fans|pulse|hiddify|hyprmoncfg|plugin-manager|links|github
+                                   удалить плагин
 
 Плагины ставятся из собственных репозиториев и из маркетплейса через
 omarchy plugin add, включаются и открываются панелью. Повторный запуск
@@ -192,6 +194,29 @@ install_github() {
 
   launch_plugin "$id"
 }
+
+remove_one() {
+  local name=$1 line id
+  line=$(lookup "$name") || die "Нет плагина $name в plugins.tsv"
+  id=${line%%$'\t'*}
+  [[ -n $id ]] || die "Строка $name в plugins.tsv неполная"
+  if ! plugin_installed "$id"; then
+    printf 'Плагин %s не установлен.\n' "$id"
+    return 0
+  fi
+  omarchy plugin remove "$id" --yes
+  printf 'Плагин %s удалён.\n' "$id"
+}
+
+case "${1:-}" in
+  --remove|--uninstall)
+    shift
+    [[ -n ${1:-} ]] || { usage >&2; die 'Нужно имя плагина: --remove fans'; }
+    require omarchy
+    remove_one "$1"
+    exit 0
+    ;;
+esac
 
 case "${1:-}" in
   fans) install_fans ;;

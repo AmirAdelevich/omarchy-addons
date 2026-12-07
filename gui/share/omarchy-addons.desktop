@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Omarchy Add-ons
+Comment=Install and remove Omarchy add-ons with one sudo password
+Comment[ru]=Установка и удаление аддонов Omarchy с одним паролем sudo
+Exec=omarchy-addons %f
+Icon=omarchy-addons
+Terminal=false
+Categories=Utility;
+StartupWMClass=omarchy-addons

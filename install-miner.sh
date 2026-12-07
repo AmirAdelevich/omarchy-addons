@@ -5,6 +5,27 @@ repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 miner_dir="${XDG_DATA_HOME:-$HOME/.local/share}/kryptex-miner"
 apps_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 
+usage() {
+  cat <<'EOF'
+Использование:
+  bash install-miner.sh            поставить SRBMiner и ярлыки
+  bash install-miner.sh --remove   остановить майнер и удалить его файлы
+EOF
+}
+
+if [[ ${1:-} == --remove ]]; then
+  pkill -f 'SRBMiner-MULTI' >/dev/null 2>&1 || true
+  rm -f -- "$apps_dir/kryptex-miner.desktop" "$apps_dir/kryptex-miner-stop.desktop"
+  rm -rf -- "$miner_dir"
+  echo 'Майнер остановлен, файлы и ярлыки удалены.'
+  exit 0
+fi
+
+if [[ ${1:-} == -h || ${1:-} == --help ]]; then
+  usage
+  exit 0
+fi
+
 if [[ $EUID == 0 || $(uname -m) != x86_64 ]]; then
   echo 'Запусти установку от обычного пользователя на Linux x86-64.' >&2
   exit 1

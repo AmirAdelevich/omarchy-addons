@@ -13,6 +13,8 @@ usage() {
 Использование:
   bash install-all.sh                 установить всё
   bash install-all.sh <компонент>...  установить выбранные компоненты
+  bash install-all.sh --remove <компонент>...
+                                      удалить выбранные компоненты
 
 Компоненты:
   chrome           Google Chrome (AUR)
@@ -167,12 +169,106 @@ install_default_browser() {
   fi
 }
 
+# Удаление ставит только то, что этот же компонент поставил. Настройки
+# пользователя, ключи и модели не трогаются.
+remove_package() {
+  local pkg
+  for pkg in "$@"; do
+    if pacman -Q "$pkg" >/dev/null 2>&1; then
+      sudo pacman -Rns --noconfirm "$pkg"
+    else
+      echo "$pkg не установлен."
+    fi
+  done
+}
+
+remove_chrome() { remove_package google-chrome; }
+
+remove_code() { remove_package visual-studio-code-bin; }
+
+remove_telegram() {
+  if pacman -Q telegram-desktop-bin >/dev/null 2>&1; then
+    remove_package telegram-desktop-bin
+  else
+    remove_package telegram-desktop
+  fi
+}
+
+remove_tailscale() {
+  require sudo systemctl
+  sudo systemctl disable --now tailscaled.service >/dev/null 2>&1 || true
+  remove_package tailscale
+}
+
+remove_libreoffice() {
+  require sudo pacman
+  if pacman -Q libreoffice-fresh >/dev/null 2>&1; then
+    remove_package libreoffice-fresh
+  else
+    remove_package libreoffice-still
+  fi
+}
+
+remove_papers() { remove_package papers; }
+
+remove_webapps() {
+  local apps name
+  apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+  for name in 'Google Photos' 'Google Drive' 'Google Messages'; do
+    rm -f -- "$apps/$name.desktop"
+    printf 'Убрано: %s\n' "$name"
+  done
+}
+
+remove_cryptopro() {
+  require sudo pacman
+  remove_package jacartauc cryptopro-csp-k1
+  sudo rm -f /etc/opt/chrome/policies/managed/cryptopro-cades.json
+}
+
+remove_hiddify() {
+  require sudo pacman
+  if pacman -Q hiddify >/dev/null 2>&1; then
+    remove_package hiddify
+  else
+    remove_package hiddify-app-bin
+  fi
+  bash "$repo_dir/install-plugin.sh" --remove hiddify || true
+}
+
+remove_autoscroll() {
+  require python3
+  python3 "$repo_dir/enable-chrome-autoscroll.py" --remove
+}
+
+remove_microscope() { bash "$repo_dir/microscope/uninstall.sh"; }
+
+remove_printer() { bash "$repo_dir/printer/install.sh" --remove; }
+
+remove_hex() { bash "$repo_dir/install-hex.sh" --remove; }
+
+remove_packages() { bash "$repo_dir/install-packages.sh" --remove; }
+
+remove_imager() { bash "$repo_dir/install-imager.sh" --remove; }
+
+remove_default_browser() {
+  echo 'Браузер по умолчанию не откатывается: выбери другой в настройках системы.'
+  return 2
+}
+
 [[ $(uname -m) == x86_64 ]] || die 'Скрипт рассчитан на Omarchy x86-64.'
 [[ $EUID != 0 ]] || die 'Запусти скрипт от обычного пользователя.'
+
+action=install
+if [[ ${1:-} == --remove ]]; then
+  action=remove
+  shift
+fi
 
 selected=("$@")
 run_all=false
 if (( ${#selected[@]} == 0 )); then
+  (( action == install )) || die 'С --remove нужны компоненты.'
   selected=("${components[@]}")
   run_all=true
 fi
@@ -187,7 +283,11 @@ done
 
 for component in "${selected[@]}"; do
   printf '\n== %s ==\n' "$component"
-  "install_${component//-/_}"
+  if [[ $action == remove ]]; then
+    "remove_${component//-/_}"
+  else
+    "install_${component//-/_}"
+  fi
 done
 
 if $run_all; then

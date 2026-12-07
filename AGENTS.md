@@ -45,11 +45,51 @@
 - Действие в меню — одна строка вида `program:chrome`, `plugin:fans`,
   `setting:nogaps`; обработка — в функции `run`. Никакой логики установки
   прямо в меню.
+- Обратное действие — в `remove_action`, признак «удаляется» — в
+  `can_remove`; удаление возвращает `2`, если обратного действия нет.
 - `--list` и `--run` обязаны работать с теми же номерами, что и
   интерактивный режим. Ошибки нумерации объясняются по-русски: «нет блока
   N», «в блоке N нет пункта M», «формат: блок.пункт».
 - Голый номер блока (`2`) — ошибка с подсказкой `2.1`, а не установка
   всего блока.
+
+## Реестр установленного и `--json`
+
+- Каждый успешный пункт при установке пишется в
+  `${XDG_STATE_HOME:-~/.local/state}/omarchy-addons/installed.tsv`
+  (`номер`, время); удаление убирает запись. Это единственный источник
+  «поставлено отсюда» для пункта 113.
+- `--json` печатает плоский список пунктов для графического окна: `key`,
+  `section`, `label`, `action`, `installable`, `removable`, `installed`,
+  `terminal`. Ничего не меняет и пароля не просит.
+- `installed` = запись в реестре или детектор на диске (`pacman -Q`,
+  каталог плагина, файл настройки). Детекторы только читают.
+- `terminal: true` — пункт спрашивает ответ в терминале или открывает
+  браузер (TRIM, автозапуск, GitHub, почта, снимок рабочего стола):
+  графическое окно запускает его в терминале, а не в журнале.
+- `--install` и `--remove` принимают несколько номеров и выполняют их
+  подряд, как интерактивное меню. `--adopt` дописывает в реестр уже
+  стоящее на машине, `--installed` печатает `номер`, `действие`,
+  `название` только для тех записей, которые всё ещё стоят.
+
+## Графическое приложение
+
+- Исходники — `gui/` (Qt Quick, C++), установщик — `install-gui.sh`.
+  Сборка идёт в `~/.cache/omarchy-addons/gui-build`, установка — в
+  `~/.local`, sudo не нужен. Пункт 115 вызывает установщик.
+- Окно берёт список из `addons-menu.sh --json` и запускает те же
+  `--install`/`--remove`; своей логики установки в C++ быть не должно.
+- Пароль sudo проверяется один раз (`sudo -S -k -v`) и живёт только в
+  памяти окна. Установщикам он передаётся через `SUDO_ASKPASS` и
+  `SUDO_ASKPASS_REQUIRE=force`; файл пароля и helper лежат в
+  `$XDG_RUNTIME_DIR` с правами 600/700 и удаляются после операции. На диск
+  пароль не сохраняется.
+- В окне у пункта с `installed && removable` есть «Удалить»; выделенные
+  пункты удаляются пакетно. Пункты `terminal` открываются в терминале.
+- После правки `gui/` — `cd gui && bin/test`, затем посмотреть окно:
+  `omarchy agent look app -- ./gui/build/omarchy-addons` (с
+  `OMARCHY_ADDONS_DIR` на рабочую копию). Каталоги `en.json` и `ru.json`
+  обязаны покрывать все `qsTr`/`tr`.
 
 ## Установщики
 
@@ -60,10 +100,13 @@
 - `install-all.sh` ставит компоненты по именам (`chrome`, `code`,
   `tailscale`, …). Новый компонент — функция `install_<имя>` плюс запись в
   массив `components`; без аргументов скрипт по-прежнему ставит всё.
-- Плагины ставятся только через `install-plugin.sh <имя>`. Собственные
-  репозитории AmirAdelevich берутся из `plugins.tsv` по `main` (имя, id, URL)
-  и обновляются через `omarchy plugin update <id> --yes`; сторонний код —
-  из `desktop/sources.tsv` на закреплённом коммите, не с ветки.
+  Обратное действие — `remove_<имя>`, вызывается как
+  `install-all.sh --remove <имя>`.
+- Плагины ставятся только через `install-plugin.sh <имя>`, удаляются через
+  `install-plugin.sh --remove <имя>`. Собственные репозитории
+  AmirAdelevich берутся из `plugins.tsv` по `main` (имя, id, URL) и
+  обновляются через `omarchy plugin update <id> --yes`; сторонний код — из
+  `desktop/sources.tsv` на закреплённом коммите, не с ветки.
 - После установки плагин включается и его панель открывается через IPC
   (`omarchy-shell <id> open`), потому что задача пункта — показать панель.
 - Всё, что меняет конфиги, делает резервную копию и печатает её путь.
@@ -88,9 +131,12 @@
 bash -n addons-menu.sh install-all.sh install-plugin.sh \
         install-mouse.sh install-no-gaps.sh install-sound-boost.sh \
         install-keyboard.sh restore-desktop.sh install-miner.sh miner/*.sh printer/*.sh install-hex.sh \
-        install-packages.sh install-imager.sh install-gpu-unlock.sh install-clipboard-layout.sh packages/foreign-packages/install imager/launcher.sh
+        install-packages.sh install-imager.sh install-gpu-unlock.sh install-clipboard-layout.sh \
+        install-gui.sh packages/foreign-packages/install imager/launcher.sh
 bash addons-menu.sh --list
+bash addons-menu.sh --json | jq -e '.items | length > 0'
 bash addons-menu.sh --run 99     # должен вернуть код 2 и объяснить ошибку
+(cd gui && bin/test)             # окно, каталоги, пароль, установка/удаление
 ```
 
 - Не запускать в проверке пункты, которые ставят пакеты или меняют
@@ -334,7 +380,9 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
 
 | Файл | Назначение |
 |------|------------|
-| `addons-menu.sh` | Меню: блоки, номера, разбор ввода, `--list`/`--run` |
+| `addons-menu.sh` | Меню: блоки, номера, разбор ввода, `--list`/`--run`/`--json`/`--install`/`--remove` |
+| `install-gui.sh` | Сборка и установка графического окна в `~/.local`, `--remove`, `--status` |
+| `gui/` | Qt Quick приложение: список, пароль sudo, пакетные установка и удаление |
 | `install-all.sh` | Программы по компонентам |
 | `install-miner.sh`, `miner/` | Установщик и профиль SRBMiner для Kryptex |
 | `install-plugin.sh` | Плагины `fans`, `pulse`, `hiddify`: установка, включение, панель |

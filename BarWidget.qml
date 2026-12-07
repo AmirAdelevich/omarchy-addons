@@ -22,7 +22,14 @@ BarWidget {
         tooltipText: strings.t("tooltip")
         onPressed: {
             const script = decodeURIComponent(Qt.resolvedUrl("addons-menu.sh").toString().replace(/^file:\/\//, ""));
-            Quickshell.execDetached(["omarchy", "launch", "terminal", "bash", script]);
+            // Пункт 115 ставит окно; до этого и после удаления остаётся меню
+            // в терминале. Кавычки — на случай пробелов в пути плагина.
+            const quoted = "'" + script.replace(/'/g, "'\\''") + "'";
+            Quickshell.execDetached([
+                "sh", "-c",
+                "if command -v omarchy-addons >/dev/null 2>&1; then exec omarchy-addons; " +
+                "else exec omarchy launch terminal bash " + quoted + "; fi"
+            ]);
         }
     }
 }

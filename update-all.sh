@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Обновление всего комплекта одной командой: сам аддон, плагины Omarchy,
-# системные пакеты и настройки Omarchy. Каждый шаг идемпотентен: если
-# обновлять нечего, он так и говорит и идёт дальше.
+# Обновление аддона и только того, что поставлено отсюда: плагины, программы
+# и оборудование из меню. Системные пакеты и настройки Omarchy этот пункт не
+# трогает — для них есть `omarchy update` (и флаг --system ниже).
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -12,16 +12,18 @@ plugins="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins"
 usage() {
   cat <<'EOF'
 Использование:
-  bash update-all.sh          обновить аддон, плагины, программы и настройки
-  bash update-all.sh status   показать, что устарело, ничего не меняя
+  bash update-all.sh           обновить аддон и всё, что поставлено отсюда
+  bash update-all.sh status    показать, что обновляется, ничего не меняя
+  bash update-all.sh --system  вдобавок обновить пакеты и настройки Omarchy
 
 Что делает обновление:
   1. обновляет сам аддон из GitHub (пункты меню и установщики);
-  2. обновляет плагины Omarchy из их репозиториев;
-  3. запускает omarchy update: пакеты системы и настройки Omarchy.
+  2. заново запускает установщики только тех пунктов, которые поставлены
+     отсюда и всё ещё стоят: программы, плагины, оборудование.
 
-Шаг с системой спросит пароль sudo. Лог обновления Omarchy пишет сам:
-проверить его позже — omarchy update analyze logs.
+Установщики идемпотентны: повторный запуск обновляет программу или плагин и
+ничего не ломает. Пароль sudo спрашивается один раз, если он нужен.
+Системные пакеты обновляет `omarchy update`, а не пункт 113.
 EOF
 }
 
@@ -55,35 +57,14 @@ remote_version() {
   printf '%s' "${out:-?}"
 }
 
-pending_packages() {
-  command -v checkupdates >/dev/null 2>&1 || return 0
-  # checkupdates возвращает 2, когда обновлений нет: это не ошибка статуса.
-  local out
-  out=$(checkupdates 2>/dev/null || true)
-  if [[ -z $out ]]; then
-    printf '0'
-    return 0
-  fi
-  printf '%s\n' "$out" | wc -l | tr -d ' '
-}
-
-plugin_drift() {
-  local dir ahead total=0 stale=0
-  for dir in "$plugins"/*/; do
-    [[ -d "$dir/.git" ]] || continue
-    total=$((total + 1))
-    git -C "$dir" fetch -q origin 2>/dev/null || continue
-    ahead=$(git -C "$dir" rev-list --count "HEAD..@{u}" 2>/dev/null || echo 0)
-    if [[ ${ahead:-0} -gt 0 ]]; then
-      stale=$((stale + 1))
-      printf '  %-40s отстаёт на %s\n' "$(basename "$dir")" "$ahead"
-    fi
-  done
-  printf 'Плагинов с git: %s, отстают: %s\n' "$total" "$stale"
+# Пары «номер, действие, название» только для пунктов, поставленных отсюда.
+installed_items() {
+  bash "$repo/addons-menu.sh" --adopt
+  bash "$repo/addons-menu.sh" --installed
 }
 
 status() {
-  local local_version remote pending
+  local local_version remote count=0 key action label
   local_version=$(installed_version)
   remote=$(remote_version)
   printf 'Аддон:    установлен %s, на GitHub %s\n' "$local_version" "$remote"
@@ -93,49 +74,77 @@ status() {
     printf '          есть новая версия\n'
   fi
 
-  printf 'Плагины:\n'
-  plugin_drift
-
-  pending=$(pending_packages)
-  if [[ -z $pending ]]; then
-    printf 'Пакеты:   checkupdates недоступен, список не проверить\n'
-  elif [[ $pending -eq 0 ]]; then
-    printf 'Пакеты:   всё обновлено\n'
+  printf 'Поставлено отсюда (обновляет пункт 113):\n'
+  while IFS=$'\t' read -r key action label; do
+    [[ -n $key ]] || continue
+    count=$((count + 1))
+    printf '  %-4s %-16s %s\n' "$key" "$action" "$label"
+  done < <(installed_items)
+  if ((count == 0)); then
+    printf '  ничего: ставь пункты меню, они запомнятся для обновления\n'
   else
-    printf 'Пакеты:   ждут обновления %s\n' "$pending"
+    printf 'Всего: %s\n' "$count"
+  fi
+  printf '\nСистемные пакеты и настройки Omarchy обновляет `omarchy update`.\n'
+}
+
+update_self() {
+  command -v omarchy >/dev/null 2>&1 || die 'Нет команды omarchy: это не Omarchy?'
+  local before after
+  before=$(installed_version)
+  printf '=== 1/2 Аддон ===\n'
+  if omarchy plugin update "$addon_id" --yes 2>&1 | tail -2; then
+    after=$(installed_version)
+    if [[ $before == "$after" ]]; then
+      printf 'Аддон уже последней версии (%s).\n' "$after"
+    else
+      printf 'Аддон обновлён: %s → %s.\n' "$before" "$after"
+    fi
+  else
+    printf 'Сам аддон не обновился (не установлен как плагин?); продолжаю.\n' >&2
+  fi
+}
+
+update_items() {
+  local failed=() updated=0 key action label
+  printf '\n=== 2/2 Программы, плагины и оборудование отсюда ===\n'
+  while IFS=$'\t' read -r key action label; do
+    [[ -n $key ]] || continue
+    printf '\n=== %s. %s ===\n' "$key" "$label"
+    # Повторный запуск установщика и есть обновление: все они идемпотентны.
+    if bash "$repo/addons-menu.sh" --install "$key"; then
+      updated=$((updated + 1))
+    else
+      failed+=("$key")
+    fi
+  done < <(installed_items)
+  printf '\nОбновлено пунктов: %s\n' "$updated"
+  if ((${#failed[@]})); then
+    printf 'С ошибкой: %s\n' "${failed[*]}" >&2
+    return 1
   fi
 }
 
 update_all() {
-  command -v omarchy >/dev/null 2>&1 || die 'Нет команды omarchy: это не Omarchy?'
-
-  printf '=== 1/3 Аддон ===\n'
-  local before after
-  before=$(installed_version)
-  omarchy plugin update "$addon_id" --yes 2>&1 | tail -2
-  after=$(installed_version)
-  if [[ $before == "$after" ]]; then
-    printf 'Аддон уже последней версии (%s).\n' "$after"
-  else
-    printf 'Аддон обновлён: %s → %s.\n' "$before" "$after"
-  fi
-
-  printf '\n=== 2/3 Плагины Omarchy ===\n'
-  omarchy plugin update --yes 2>&1 | tail -6
-
-  printf '\n=== 3/3 Программы и настройки Omarchy ===\n'
-  printf 'Обновляю пакеты системы и настройки Omarchy — сейчас спросит пароль sudo.\n'
-  omarchy update -y
-
+  update_self
+  update_items
   printf '\n=== Готово ===\n'
   printf 'Аддон: %s\n' "$(installed_version)"
   printf 'Повторить проверку: bash update-all.sh status\n'
-  printf 'Лог обновления: omarchy update analyze logs\n'
 }
 
-case "${1:-}" in
-  '') update_all ;;
-  status) status ;;
-  -h|--help) usage ;;
-  *) usage >&2; exit 2 ;;
-esac
+main() {
+  case "${1:-}" in
+    '') update_all ;;
+    status) status ;;
+    --system)
+      update_all
+      printf '\n=== Пакеты и настройки Omarchy ===\n'
+      omarchy update -y
+      ;;
+    -h|--help) usage ;;
+    *) usage >&2; exit 2 ;;
+  esac
+}
+
+main "$@"
