@@ -108,8 +108,19 @@ case "${1:-}" in
     if [[ -x $installed_binary ]]; then
       say "Установлено: $installed_binary"
       [[ -x $build_dir/omarchy-addons ]] && say "Сборка: $build_dir"
+      ver=$(sed -n 's/^[[:space:]]*"version": "\([^"]*\)",$/\1/p' "$repo_dir/manifest.json" | head -n 1)
+      [[ -n $ver ]] && say "Аддон: $ver"
+      # Свежесть сборки: бинарь — не пакет, сам аддон его не обновляет.
+      newer=$(find "$gui_dir/src" "$gui_dir/CMakeLists.txt" "$gui_dir/share" \
+        -newer "$installed_binary" -print -quit 2>/dev/null || true)
+      if [[ -n $newer ]]; then
+        say "Собрано раньше исходников ($newer) — запусти установку, чтобы обновить."
+      else
+        say 'Собрано из текущих исходников.'
+      fi
     else
       say 'Графическое приложение не установлено.'
+      say 'Без него бар открывает терминальное меню (BarWidget проверяет omarchy-addons в PATH).'
     fi
     exit 0
     ;;
@@ -148,7 +159,14 @@ if [[ -f $build_dir/CMakeCache.txt ]]; then
   fi
 fi
 cmake -S "$gui_dir" -B "$build_dir" -DCMAKE_BUILD_TYPE=Release
-cmake --build "$build_dir" -j"$(nproc)"
+# Только приложение: тесты сюда не входят, а именно на них сборка в 12 потоков
+# периодически падает (moc/autogen гоняется с компиляцией), и обновление молча
+# остаётся без нового бинарника. Если и приложение не собралось — повторяем
+# последовательно, это детерминированно работает.
+if ! cmake --build "$build_dir" --target omarchy-addons -j"$(nproc)"; then
+  say 'Параллельная сборка сорвалась, повторяю по одному файлу.'
+  cmake --build "$build_dir" --target omarchy-addons -j1
+fi
 
 say "Ставлю в $prefix"
 cmake --install "$build_dir" --prefix "$prefix"
@@ -158,6 +176,10 @@ command -v update-desktop-database >/dev/null 2>&1 &&
 
 ensure_window_rule
 
+# Реестр пункта 113: установка руками (bash install-gui.sh) тоже должна попадать
+# в список обновляемого, иначе графическая оболочка остаётся на своей версии.
+bash "$repo_dir/addons-menu.sh" --adopt >/dev/null 2>&1 || true
+
 say
 say "Готово: $installed_binary"
-say 'Окно открывается по центру поверх других, 620×500. Пункт 115 обновляет его после обновления аддона.'
+say 'Окно открывается по центру поверх других, 620×500. Пункт 113 пересобирает его вместе с аддоном.'
