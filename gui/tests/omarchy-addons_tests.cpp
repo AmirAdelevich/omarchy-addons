@@ -47,7 +47,14 @@ QString fakeMenu(const QString &directory) {
         "if [ \"${1:-}\" = --json ]; then cat \"$dir/menu.json\"; exit 0; fi\n"
         "if [ -n \"${SUDO_ASKPASS:-}\" ]; then \"$SUDO_ASKPASS\" > \"$dir/askpass.out\"; fi\n"
         "printf 'ok\\n'\n";
-    return writeScript(directory + "/addons-menu.sh", script);
+    const QString menu = writeScript(directory + "/addons-menu.sh", script);
+    // The window asks for updates after every list load; answer with none by
+    // default, and let a test overwrite updates.json.
+    writeScript(directory + "/check-updates.sh",
+                "#!/bin/bash\ndir=\"$(cd \"$(dirname \"$0\")\" && pwd)\"\ncat \"$dir/updates.json\"\n");
+    write(directory + "/updates.json",
+          R"({"addon": {"installed": "9.9.9", "remote": "9.9.9", "available": false}, "items": [], "total": 0})");
+    return menu;
 }
 
 QString fakeSudo(const QString &directory) {
@@ -204,6 +211,28 @@ private slots:
         QTRY_VERIFY(readAll(dir.path() + "/calls.log").contains("--remove 12 13"));
     }
 
+    void findsUpdatesAndMarksTheRows() {
+        QTemporaryDir dir;
+        QVERIFY(!fakeMenu(dir.path()).isEmpty());
+        QVERIFY(!fakeSudo(dir.path()).isEmpty());
+        QVERIFY(write(dir.path() + "/menu.json", menuJson().toUtf8()));
+        QVERIFY(write(dir.path() + "/updates.json",
+                      R"({"addon": {"installed": "9.9.9", "remote": "10.0.0", "available": true},
+                          "items": [{"key": "12", "label": "Code", "reason": "обновление пакета"}], "total": 2})"));
+
+        Backend backend(dir.path(), dir.path() + "/sudo");
+        QTRY_COMPARE(backend.updateCount(), 2);
+        QVERIFY(backend.addonUpdate());
+
+        bool marked = false;
+        for (const QVariant &row : backend.rows()) {
+            const QVariantMap map = row.toMap();
+            if (map.value("key").toString() == "12")
+                marked = map.value("updateAvailable").toBool();
+        }
+        QVERIFY(marked);
+    }
+
     void themeFallsBackWithoutOmarchy() {
         QTemporaryDir dir;
         Theme theme(dir.path());
@@ -258,6 +287,9 @@ private slots:
         QVERIFY(!fakeMenu(dir.path()).isEmpty());
         QVERIFY(!fakeSudo(dir.path()).isEmpty());
         QVERIFY(write(dir.path() + "/menu.json", menuJson().toUtf8()));
+        QVERIFY(write(dir.path() + "/updates.json",
+                      R"({"addon": {"installed": "9.9.9", "remote": "9.9.9", "available": false},
+                          "items": [{"key": "12", "label": "Code", "reason": "обновление пакета"}], "total": 1})"));
 
         Translator translator(dir.path() + "/language");
         QCoreApplication::installTranslator(&translator);
@@ -291,6 +323,11 @@ private slots:
         auto *install = item(window->contentItem(), "installButton");
         QVERIFY(install);
         QVERIFY(!install->property("enabled").toBool());
+
+        QTRY_COMPARE(backend.updateCount(), 1);
+        auto *banner = item(window->contentItem(), "updatesBanner");
+        QVERIFY(banner);
+        QVERIFY(banner->property("visible").toBool());
 
         backend.savePassword("s3cret");
         QTRY_VERIFY(backend.passwordSaved());

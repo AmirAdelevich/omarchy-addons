@@ -18,7 +18,7 @@
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     app.setApplicationName("omarchy-addons");
-    app.setApplicationVersion("1.30.3");
+    app.setApplicationVersion("1.31.0");
 
     // Matches the window to omarchy-addons.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers

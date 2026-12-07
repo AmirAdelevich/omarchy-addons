@@ -33,6 +33,10 @@ Backend::~Backend() {
         m_process->kill();
         m_process->waitForFinished(1000);
     }
+    if (m_updateProcess && m_updateProcess->state() != QProcess::NotRunning) {
+        m_updateProcess->kill();
+        m_updateProcess->waitForFinished(1000);
+    }
     removeAskpass();
 }
 
@@ -139,6 +143,8 @@ void Backend::loadMenu(const QByteArray &json) {
     rebuildRows();
     emit rowsChanged();
     emit selectionChanged();
+    checkUpdates(m_forceNextCheck);
+    m_forceNextCheck = false;
 }
 
 void Backend::rebuildRows() {
@@ -165,6 +171,8 @@ void Backend::rebuildRows() {
         row.insert("actionOnly", !entry.installable);
         row.insert("update", entry.action == "update:all");
         row.insert("selected", m_selected.contains(entry.key));
+        row.insert("updateAvailable", m_updateReasons.contains(entry.key));
+        row.insert("updateReason", m_updateReasons.value(entry.key));
         m_rows.append(row);
     }
 }
@@ -253,6 +261,84 @@ void Backend::updateAll() {
     setStatus(tr("Nothing selected"));
 }
 
+void Backend::updateItem(const QString &key) {
+    const Item *entry = item(key);
+    if (!entry || !entry->installable || entry->terminal)
+        return;
+    runKeys("--install", {key});
+}
+
+void Backend::checkUpdates(bool force) {
+    if (m_updateProcess) {
+        if (force)
+            m_forceAfterCheck = true;
+        return;
+    }
+    auto *process = new QProcess(this);
+    m_updateProcess = process;
+    m_checkingUpdates = true;
+    emit checkingUpdatesChanged();
+
+    QStringList arguments{m_repoDirectory + "/check-updates.sh", "--json"};
+    if (force)
+        arguments << "--refresh";
+    process->setProgram("bash");
+    process->setArguments(arguments);
+    process->setWorkingDirectory(m_repoDirectory);
+
+    connect(process, &QProcess::finished, this, [this, process](int code, QProcess::ExitStatus status) {
+        if (m_updateProcess != process)
+            return;
+        m_updateProcess = nullptr;
+        const QByteArray output = process->readAllStandardOutput();
+        process->deleteLater();
+        m_checkingUpdates = false;
+        emit checkingUpdatesChanged();
+
+        if (status == QProcess::NormalExit && code == 0) {
+            const QJsonObject root = QJsonDocument::fromJson(output).object();
+            QHash<QString, QString> reasons;
+            for (const QJsonValue &value : root.value("items").toArray()) {
+                const QJsonObject object = value.toObject();
+                const QString key = object.value("key").toString();
+                if (!key.isEmpty())
+                    reasons.insert(key, object.value("reason").toString());
+            }
+            if (reasons != m_updateReasons || root.value("addon").toObject().value("available").toBool() != m_addonUpdate) {
+                m_updateReasons = reasons;
+                m_addonUpdate = root.value("addon").toObject().value("available").toBool();
+                rebuildRows();
+                emit rowsChanged();
+                emit updatesChanged();
+            }
+        } else {
+            setStatus(tr("Cannot check for updates"));
+        }
+
+        if (m_forceAfterCheck) {
+            m_forceAfterCheck = false;
+            checkUpdates(true);
+        }
+    });
+    connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError) {
+        if (m_updateProcess != process)
+            return;
+        m_updateProcess = nullptr;
+        process->deleteLater();
+        m_checkingUpdates = false;
+        emit checkingUpdatesChanged();
+        if (m_forceAfterCheck) {
+            m_forceAfterCheck = false;
+            checkUpdates(true);
+        }
+    });
+    process->start();
+    QTimer::singleShot(120000, process, [process] {
+        if (process->state() != QProcess::NotRunning)
+            process->kill();
+    });
+}
+
 void Backend::openInTerminal(const QString &key) {
     const QStringList command{"launch", "terminal", "bash", menuPath(), "--run", key};
     bool started = false;
@@ -320,6 +406,7 @@ void Backend::runMenu(const QStringList &arguments, const QString &whileRunning)
             setStatus(tr("Done"));
         else
             setStatus(tr("Failed (code %1)").arg(code));
+        m_forceNextCheck = true;
         refresh();
     });
     connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError) {

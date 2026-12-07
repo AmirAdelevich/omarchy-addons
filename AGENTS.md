@@ -71,6 +71,10 @@
   подряд, как интерактивное меню. `--adopt` дописывает в реестр уже
   стоящее на машине, `--installed` печатает `номер`, `действие`,
   `название` только для тех записей, которые всё ещё стоят.
+- `check-updates.sh` только читает: версия аддона против GitHub, `git
+  fetch` в каждом установленном плагине (`HEAD..@{u}`) и пакеты программ
+  через `checkupdates`/`yay -Qua`. `--json` — для окна, кэш 10 минут;
+  `--refresh` — мимо кэша. Ничего не обновляет и пароля не просит.
 
 ## Графическое приложение
 
@@ -86,6 +90,11 @@
   пароль не сохраняется.
 - В окне у пункта с `installed && removable` есть «Удалить»; выделенные
   пункты удаляются пакетно. Пункты `terminal` открываются в терминале.
+- После загрузки списка окно запускает `check-updates.sh --json` и
+  показывает баннер «Доступно обновление» с кнопкой «Обновить сейчас»,
+  а у пунктов — «есть обновление» и «Обновить». Проверка ничего не ставит
+  и не просит пароль; после установки или удаления она повторяется мимо
+  кэша.
 - После правки `gui/` — `cd gui && bin/test`, затем посмотреть окно:
   `omarchy agent look app -- ./gui/build/omarchy-addons` (с
   `OMARCHY_ADDONS_DIR` на рабочую копию). Каталоги `en.json` и `ru.json`
@@ -128,7 +137,7 @@
 ## Проверка перед коммитом
 
 ```bash
-bash -n addons-menu.sh install-all.sh install-plugin.sh \
+bash -n addons-menu.sh install-all.sh install-plugin.sh check-updates.sh \
         install-mouse.sh install-no-gaps.sh install-sound-boost.sh \
         install-keyboard.sh restore-desktop.sh install-miner.sh miner/*.sh printer/*.sh install-hex.sh \
         install-packages.sh install-imager.sh install-gpu-unlock.sh install-clipboard-layout.sh \
@@ -381,6 +390,7 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
 | Файл | Назначение |
 |------|------------|
 | `addons-menu.sh` | Меню: блоки, номера, разбор ввода, `--list`/`--run`/`--json`/`--install`/`--remove` |
+| `check-updates.sh` | Что можно обновить: аддон, плагины, пакеты; `--json`, кэш, `--refresh` |
 | `install-gui.sh` | Сборка и установка графического окна в `~/.local`, `--remove`, `--status` |
 | `gui/` | Qt Quick приложение: список, пароль sudo, пакетные установка и удаление |
 | `install-all.sh` | Программы по компонентам |

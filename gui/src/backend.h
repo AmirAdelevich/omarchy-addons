@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QObject>
 #include <QProcess>
 #include <QSet>
@@ -18,6 +19,9 @@ class Backend : public QObject {
     Q_PROPERTY(int installedCount READ installedCount NOTIFY rowsChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(bool passwordSaved READ passwordSaved NOTIFY passwordSavedChanged)
+    Q_PROPERTY(int updateCount READ updateCount NOTIFY updatesChanged)
+    Q_PROPERTY(bool addonUpdate READ addonUpdate NOTIFY updatesChanged)
+    Q_PROPERTY(bool checkingUpdates READ checkingUpdates NOTIFY checkingUpdatesChanged)
     Q_PROPERTY(QString log READ log NOTIFY logChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString version READ version NOTIFY rowsChanged)
@@ -33,6 +37,9 @@ public:
     int installedCount() const;
     bool busy() const { return m_busy; }
     bool passwordSaved() const { return !m_password.isEmpty(); }
+    int updateCount() const { return m_updateReasons.size() + (m_addonUpdate ? 1 : 0); }
+    bool addonUpdate() const { return m_addonUpdate; }
+    bool checkingUpdates() const { return m_checkingUpdates; }
     QString log() const { return m_log; }
     QString status() const { return m_status; }
     QString version() const { return m_version; }
@@ -48,6 +55,8 @@ public:
     Q_INVOKABLE void removeItem(const QString &key);
     Q_INVOKABLE void runItem(const QString &key);
     Q_INVOKABLE void updateAll();
+    Q_INVOKABLE void updateItem(const QString &key);
+    Q_INVOKABLE void checkUpdates(bool force = false);
     Q_INVOKABLE void openInTerminal(const QString &key);
     Q_INVOKABLE void savePassword(const QString &password);
     Q_INVOKABLE void clearPassword();
@@ -61,6 +70,8 @@ signals:
     void passwordRejected();
     void logChanged();
     void statusChanged();
+    void updatesChanged();
+    void checkingUpdatesChanged();
 
 private:
     struct Item {
@@ -99,4 +110,10 @@ private:
     QString m_askpassDirectory;
     QProcess *m_process = nullptr;
     QProcess *m_refreshProcess = nullptr;
+    QProcess *m_updateProcess = nullptr;
+    QHash<QString, QString> m_updateReasons;
+    bool m_addonUpdate = false;
+    bool m_checkingUpdates = false;
+    bool m_forceAfterCheck = false;
+    bool m_forceNextCheck = false;
 };

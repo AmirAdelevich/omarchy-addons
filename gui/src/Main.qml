@@ -105,7 +105,10 @@ ApplicationWindow {
                         flat: true
                         enabled: !backend.busy
                         Material.roundedScale: theme.radius
-                        onClicked: backend.refresh()
+                        onClicked: {
+                            backend.refresh()
+                            backend.checkUpdates(true)
+                        }
                     }
                 }
             }
@@ -196,6 +199,46 @@ ApplicationWindow {
                 color: theme.colors.selection
             }
 
+            // Что нашлось при проверке: сам аддон и установленное отсюда.
+            Rectangle {
+                objectName: "updatesBanner"
+                Layout.fillWidth: true
+                Layout.preferredHeight: visible ? 48 : 0
+                visible: backend.checkingUpdates || backend.updateCount > 0
+                color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.12)
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 16
+                    anchors.rightMargin: 16
+                    spacing: 12
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: backend.checkingUpdates && backend.updateCount === 0
+                              ? qsTr("Checking for updates…")
+                              : qsTr("Updates available: %Ln", "", backend.updateCount)
+                        color: theme.accent
+                        font.bold: true
+                    }
+                    Button {
+                        objectName: "updatesButton"
+                        visible: backend.updateCount > 0 && !backend.checkingUpdates
+                        text: qsTr("Update now")
+                        highlighted: true
+                        enabled: !backend.busy && backend.passwordSaved
+                        Material.roundedScale: theme.radius
+                        onClicked: backend.updateAll()
+                        contentItem: Label {
+                            text: qsTr("Update now")
+                            color: theme.accentForeground
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+                }
+            }
+
             ListView {
                 id: list
                 objectName: "list"
@@ -269,10 +312,13 @@ ApplicationWindow {
                                 Label {
                                     visible: modelData.type === "item"
                                     text: modelData.type !== "item" ? ""
+                                          : modelData.updateAvailable ? qsTr("Update available")
                                           : modelData.terminal ? qsTr("Opens in a terminal")
                                           : modelData.installed ? qsTr("Installed")
                                           : qsTr("Not installed")
-                                    color: modelData.type === "item" && modelData.installed ? (theme.colors.green || theme.accent) : win.muted
+                                    color: modelData.type === "item" && modelData.updateAvailable ? (theme.colors.yellow || theme.accent)
+                                           : modelData.type === "item" && modelData.installed ? (theme.colors.green || theme.accent)
+                                           : win.muted
                                     font.pixelSize: 11
                                 }
                             }
@@ -299,6 +345,15 @@ ApplicationWindow {
                                 enabled: !backend.busy
                                 Material.roundedScale: theme.radius
                                 onClicked: backend.runItem(modelData.key)
+                            }
+
+                            Button {
+                                visible: modelData.type === "item" && modelData.updateAvailable
+                                text: qsTr("Update")
+                                flat: true
+                                enabled: !backend.busy && backend.passwordSaved
+                                Material.roundedScale: theme.radius
+                                onClicked: backend.updateItem(modelData.key)
                             }
 
                             Button {

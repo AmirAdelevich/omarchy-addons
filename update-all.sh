@@ -64,16 +64,7 @@ installed_items() {
 }
 
 status() {
-  local local_version remote count=0 key action label
-  local_version=$(installed_version)
-  remote=$(remote_version)
-  printf 'Аддон:    установлен %s, на GitHub %s\n' "$local_version" "$remote"
-  if [[ $local_version == "$remote" ]]; then
-    printf '          обновлять нечего\n'
-  else
-    printf '          есть новая версия\n'
-  fi
-
+  local count=0 key action label
   printf 'Поставлено отсюда (обновляет пункт 113):\n'
   while IFS=$'\t' read -r key action label; do
     [[ -n $key ]] || continue
@@ -85,7 +76,8 @@ status() {
   else
     printf 'Всего: %s\n' "$count"
   fi
-  printf '\nСистемные пакеты и настройки Omarchy обновляет `omarchy update`.\n'
+  printf '\n'
+  bash "$repo/check-updates.sh"
 }
 
 update_self() {
