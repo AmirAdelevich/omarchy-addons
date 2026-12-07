@@ -68,6 +68,8 @@ item "Hermes: диктовка — medium, 1,46 ГБ" "program:hermes-dictation:
 item "Hermes: диктовка — small, 463 МБ" "program:hermes-dictation:small"
 item "Hermes: диктовка — base, 141 МБ (по умолчанию у Hermes)" "program:hermes-dictation:base"
 item "Hermes: диктовка — tiny, 74 МБ (самая быстрая)" "program:hermes-dictation:tiny"
+item "Hermes: все модели Unsloth Studio (автосинк)" "program:hermes-studio"
+item "Hermes + Studio: модели, алиасы, проверка связи" "program:hermes-studio-status"
 
 # 2. ПЛАГИНЫ
 section "ПЛАГИНЫ"
@@ -103,6 +105,7 @@ item "Принтер: очередь, задания, чернила, скане
 item "Принтер: открыть веб-интерфейс" "hardware:printer-web"
 item "Принтер: PIN и адрес для входа" "hardware:printer-pin"
 item "Разлочка видеокарты: полные тензорные ядра (gpu_unlock)" "hardware:gpu-unlock"
+item "Разлочка видеокарты: проверка состояния и замер" "hardware:gpu-unlock-status"
 
 # 5. РАБОЧИЙ СТОЛ
 section "РАБОЧИЙ СТОЛ"
@@ -116,6 +119,8 @@ run() {
     program:imager) bash "$repo/install-imager.sh" ;;
     program:gui) bash "$repo/install-gui.sh" ;;
     program:hermes-dictation:*) bash "$repo/install-hermes-dictation.sh" --model "${1#program:hermes-dictation:}" ;;
+    program:hermes-studio-status) bash "$repo/install-hermes-studio.sh" --status ;;
+    program:hermes-studio) bash "$repo/install-hermes-studio.sh" ;;
     program:*) bash "$repo/install-all.sh" "${1#program:}" ;;
     update:all) bash "$repo/update-all.sh" ;;
     plugin:*) bash "$repo/install-plugin.sh" "${1#plugin:}" ;;
@@ -139,6 +144,7 @@ run() {
     hardware:printer-web) bash "$repo/printer/web.sh" ;;
     hardware:printer-pin) bash "$repo/printer/pin.sh" info ;;
     hardware:gpu-unlock) bash "$repo/install-gpu-unlock.sh" ;;
+    hardware:gpu-unlock-status) bash "$repo/install-gpu-unlock.sh" --status --bench ;;
     desktop:snapshot) bash "$repo/restore-desktop.sh" --packages --keep-addons-widget --keep-input-and-gaps ;;
     *)
       printf 'Неизвестное действие: %s\n' "$1" >&2
@@ -159,6 +165,7 @@ remove_action() {
     program:imager) bash "$repo/install-imager.sh" --remove ;;
     program:gui) bash "$repo/install-gui.sh" --remove ;;
     program:hermes-dictation:*) bash "$repo/install-hermes-dictation.sh" --remove --model "${1#program:hermes-dictation:}" --yes ;;
+    program:hermes-studio) bash "$repo/install-hermes-studio.sh" --remove ;;
     plugin:*) bash "$repo/install-plugin.sh" --remove "${1#plugin:}" ;;
     setting:mouse) bash "$repo/install-mouse.sh" --remove ;;
     setting:nogaps) bash "$repo/install-no-gaps.sh" --remove ;;
@@ -180,7 +187,7 @@ can_remove() {
   case $1 in
     # base — модель Hermes по умолчанию, её не удаляем: у пункта нет обратного действия
     program:hermes-dictation:base) return 1 ;;
-    program:chrome|program:code|program:telegram|program:tailscale|program:libreoffice|program:papers|program:webapps|program:cryptopro|program:hiddify|program:autoscroll|program:miner|program:hex|program:packages|program:imager|program:gui|program:hermes-dictation:*|plugin:*|setting:mouse|setting:nogaps|setting:sound|setting:autoscroll|setting:keyboard|setting:runtime-autostart|setting:bt-audio|setting:connectivity-check|setting:clipboard-layout|hardware:microscope|hardware:printer|hardware:gpu-unlock)
+    program:chrome|program:code|program:telegram|program:tailscale|program:libreoffice|program:papers|program:webapps|program:cryptopro|program:hiddify|program:autoscroll|program:miner|program:hex|program:packages|program:imager|program:gui|program:hermes-dictation:*|program:hermes-studio|plugin:*|setting:mouse|setting:nogaps|setting:sound|setting:autoscroll|setting:keyboard|setting:runtime-autostart|setting:bt-audio|setting:connectivity-check|setting:clipboard-layout|hardware:microscope|hardware:printer|hardware:gpu-unlock)
       return 0
       ;;
   esac
@@ -191,7 +198,7 @@ can_remove() {
 # открывают страницу.
 action_only() {
   case $1 in
-    update:all|hardware:printer-status|hardware:printer-web|hardware:printer-pin) return 0 ;;
+    update:all|hardware:printer-status|hardware:printer-web|hardware:printer-pin|hardware:gpu-unlock-status|program:hermes-studio-status) return 0 ;;
   esac
   return 1
 }
@@ -243,6 +250,9 @@ detect_installed() {
       # «поставлено» = эта модель сейчас выбрана в Hermes; веса могли остаться в
       # кэше и от прошлых запусков, поэтому на них не смотрим.
       [[ $(hermes_whisper_model) == "${action#program:hermes-dictation:}" ]]
+      ;;
+    program:hermes-studio)
+      hermes config get providers.studio.base_url 2>/dev/null | grep -q '^http'
       ;;
     plugin:*)
       name=${action#plugin:}

@@ -77,6 +77,16 @@ rebuild() {
 run_bench() {
   local py=${STUDIO_PY:-$HOME/.unsloth/studio/unsloth_studio/bin/python}
   [[ -x $py ]] || py=$(command -v python3) || die 'нет python для замера'
+  # Загруженная модель Studio держит почти всю VRAM: матрицы уходят в общую
+  # память, и цифры падают вдвое-втрое, не отражая разлочку. Честный замер —
+  # только на свободной карте.
+  local free_mib
+  free_mib=$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null | head -n1)
+  if [[ -n $free_mib ]] && (( free_mib < 3500 )); then
+    say "== замер пропущен: свободно ${free_mib} МиБ VRAM (модель Studio занимает карту)"
+    say '   выгрузи модель в Studio и повтори — иначе цифры занижены'
+    return 0
+  fi
   say "== замер BF16/FP16 матмул (FP32-накопление), $py"
   local ldp=''
   [[ -d ${py%/bin/python}/lib ]] && ldp=$(find "${py%/bin/python}/lib" -maxdepth 3 -type d -name lib -path '*nvidia*' 2>/dev/null | tr '\n' ':')
