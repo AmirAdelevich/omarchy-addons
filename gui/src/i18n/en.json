@@ -7,14 +7,16 @@
   "Save": "Save",
   "sudo password saved": "sudo password saved",
   "Change": "Change",
-  "The password stays in this window's memory and is passed to installers.": "The password stays in this window's memory and is passed to installers.",
   "Opens in a terminal": "Opens in a terminal",
   "Installed": "Installed",
   "Not installed": "Not installed",
   "Update": "Update",
   "Run": "Run",
   "In terminal": "In terminal",
-  "Updates available: %Ln": { "one": "Updates available: %Ln", "other": "Updates available: %Ln" },
+  "Updates available: %Ln": {
+    "one": "Updates available: %Ln",
+    "other": "Updates available: %Ln"
+  },
   "Checking for updates…": "Checking for updates…",
   "Update now": "Update now",
   "Update available": "Update available",
@@ -22,8 +24,14 @@
   "Remove": "Remove",
   "Log": "Log",
   "Clear selection": "Clear selection",
-  "Remove (%Ln)": { "one": "Remove (%Ln)", "other": "Remove (%Ln)" },
-  "Install (%Ln)": { "one": "Install (%Ln)", "other": "Install (%Ln)" },
+  "Remove (%Ln)": {
+    "one": "Remove (%Ln)",
+    "other": "Remove (%Ln)"
+  },
+  "Install (%Ln)": {
+    "one": "Install (%Ln)",
+    "other": "Install (%Ln)"
+  },
   "Remove these items?": "Remove these items?",
   "Remove %1?": "Remove %1?",
   "Refresh the list": "Refresh the list",

@@ -7,14 +7,18 @@
   "Save": "Сохранить",
   "sudo password saved": "пароль sudo сохранён",
   "Change": "Изменить",
-  "The password stays in this window's memory and is passed to installers.": "Пароль хранится в памяти окна и подставляется установщикам.",
   "Opens in a terminal": "Открывается в терминале",
   "Installed": "установлено",
   "Not installed": "не установлено",
   "Update": "Обновить",
   "Run": "Выполнить",
   "In terminal": "В терминале",
-  "Updates available: %Ln": { "one": "Доступно обновление: %Ln", "few": "Доступно обновления: %Ln", "many": "Доступно обновлений: %Ln", "other": "Доступно обновления: %Ln" },
+  "Updates available: %Ln": {
+    "one": "Доступно обновление: %Ln",
+    "few": "Доступно обновления: %Ln",
+    "many": "Доступно обновлений: %Ln",
+    "other": "Доступно обновления: %Ln"
+  },
   "Checking for updates…": "Проверяю обновления…",
   "Update now": "Обновить сейчас",
   "Update available": "есть обновление",
@@ -22,8 +26,18 @@
   "Remove": "Удалить",
   "Log": "Журнал",
   "Clear selection": "Снять выбор",
-  "Remove (%Ln)": { "one": "Удалить (%Ln)", "few": "Удалить (%Ln)", "many": "Удалить (%Ln)", "other": "Удалить (%Ln)" },
-  "Install (%Ln)": { "one": "Установить (%Ln)", "few": "Установить (%Ln)", "many": "Установить (%Ln)", "other": "Установить (%Ln)" },
+  "Remove (%Ln)": {
+    "one": "Удалить (%Ln)",
+    "few": "Удалить (%Ln)",
+    "many": "Удалить (%Ln)",
+    "other": "Удалить (%Ln)"
+  },
+  "Install (%Ln)": {
+    "one": "Установить (%Ln)",
+    "few": "Установить (%Ln)",
+    "many": "Установить (%Ln)",
+    "other": "Установить (%Ln)"
+  },
   "Remove these items?": "Удалить эти пункты?",
   "Remove %1?": "Удалить «%1»?",
   "Refresh the list": "Обновить список",

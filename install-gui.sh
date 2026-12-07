@@ -25,7 +25,7 @@ say() { printf '%s\n' "$*"; }
 installed_binary="$HOME/.local/bin/omarchy-addons"
 hypr_config="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.lua"
 rule_comment='-- Окно аддонов: компактное, по центру, поверх плиточных окон.'
-rule_line='o.window("^omarchy-addons$", { float = true, center = true, size = { 620, 500 } })'
+rule_line='o.window("^omarchy-addons$", { float = true, center = true, size = { 540, 420 } })'
 
 ensure_window_rule() {
   [[ -f $hypr_config ]] || { say "Нет $hypr_config — правило плавающего окна пропущено." >&2; return 0; }
@@ -191,4 +191,4 @@ bash "$repo_dir/addons-menu.sh" --adopt >/dev/null 2>&1 || true
 
 say
 say "Готово: $installed_binary"
-say 'Окно открывается по центру поверх других, 620×500. Пункт 113 пересобирает его вместе с аддоном.'
+say 'Окно открывается по центру поверх других, 540×420. Пункт 113 пересобирает его вместе с аддоном.'
