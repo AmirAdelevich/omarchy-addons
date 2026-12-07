@@ -5,10 +5,10 @@ import QtQuick.Layouts
 
 ApplicationWindow {
     id: win
-    width: 640
-    height: 560
-    minimumWidth: 560
-    minimumHeight: 480
+    width: 620
+    height: 500
+    minimumWidth: 520
+    minimumHeight: 420
     visible: true
     title: qsTr("Omarchy Add-ons")
     color: theme.background
@@ -76,35 +76,37 @@ ApplicationWindow {
             // Заголовок: название, версия, обновление списка и установленного.
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 58
+                Layout.preferredHeight: 44
                 color: "transparent"
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 16
-                    anchors.rightMargin: 16
-                    spacing: 12
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    spacing: 8
 
                     Label {
                         text: qsTr("Omarchy Add-ons")
-                        font.pixelSize: 20
+                        font.pixelSize: 16
                         font.bold: true
                     }
                     Label {
                         text: "v" + backend.version
                         color: win.muted
-                        font.pixelSize: 12
+                        font.pixelSize: 10
                     }
                     Item { Layout.fillWidth: true }
                     Label {
                         visible: backend.busy
                         text: qsTr("Working…")
                         color: theme.accent
+                        font.pixelSize: 10
                     }
                     Button {
                         objectName: "refreshButton"
                         text: qsTr("Refresh")
                         flat: true
+                        font.pixelSize: 11
                         enabled: !backend.busy
                         Material.roundedScale: theme.radius
                         onClicked: {
@@ -124,17 +126,18 @@ ApplicationWindow {
             // Пароль sudo: один раз на окно, с явным «сохранён» и «Изменить».
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 64
+                Layout.preferredHeight: 46
                 color: win.panel
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 16
-                    anchors.rightMargin: 16
-                    spacing: 12
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    spacing: 8
 
                     Label {
                         text: "sudo"
+                        font.pixelSize: 11
                         font.bold: true
                         color: theme.accent
                     }
@@ -143,7 +146,8 @@ ApplicationWindow {
                         id: passwordField
                         objectName: "passwordField"
                         visible: !backend.passwordSaved
-                        Layout.preferredWidth: 260
+                        Layout.preferredWidth: 220
+                        font.pixelSize: 12
                         echoMode: TextInput.Password
                         placeholderText: qsTr("Sudo password")
                         enabled: !backend.busy
@@ -158,6 +162,7 @@ ApplicationWindow {
                         objectName: "savePasswordButton"
                         visible: !backend.passwordSaved
                         text: qsTr("Save")
+                        font.pixelSize: 11
                         enabled: passwordField.text !== "" && !backend.busy
                         Material.roundedScale: theme.radius
                         onClicked: backend.savePassword(passwordField.text)
@@ -166,12 +171,14 @@ ApplicationWindow {
                     Label {
                         visible: backend.passwordSaved
                         text: "✓ " + qsTr("sudo password saved")
+                        font.pixelSize: 11
                         color: theme.colors.green || theme.accent
                     }
                     Button {
                         visible: backend.passwordSaved
                         text: qsTr("Change")
                         flat: true
+                        font.pixelSize: 11
                         Material.roundedScale: theme.radius
                         onClicked: {
                             backend.clearPassword()
@@ -181,6 +188,7 @@ ApplicationWindow {
                     Label {
                         visible: win.passwordError !== ""
                         text: win.passwordError
+                        font.pixelSize: 10
                         color: theme.colors.red || theme.foreground
                     }
                     Item { Layout.fillWidth: true }
@@ -189,7 +197,7 @@ ApplicationWindow {
                         visible: win.width >= 780
                         text: qsTr("The password stays in this window's memory and is passed to installers.")
                         color: win.muted
-                        font.pixelSize: 11
+                        font.pixelSize: 10
                         wrapMode: Text.Wrap
                         horizontalAlignment: Text.AlignRight
                     }
@@ -206,15 +214,15 @@ ApplicationWindow {
             Rectangle {
                 objectName: "updatesBanner"
                 Layout.fillWidth: true
-                Layout.preferredHeight: visible ? 48 : 0
+                Layout.preferredHeight: visible ? 36 : 0
                 visible: backend.checkingUpdates || backend.updateCount > 0
                 color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.20)
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 16
-                    anchors.rightMargin: 16
-                    spacing: 12
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    spacing: 8
 
                     Label {
                         Layout.fillWidth: true
@@ -222,6 +230,7 @@ ApplicationWindow {
                               ? qsTr("Checking for updates…")
                               : qsTr("Updates available: %Ln", "", backend.updateCount)
                         color: theme.accent
+                        font.pixelSize: 11
                         font.bold: true
                     }
                     Button {
@@ -230,11 +239,13 @@ ApplicationWindow {
                         visible: backend.updateCount > 0 && !backend.checkingUpdates
                         text: qsTr("Update now")
                         highlighted: true
+                        font.pixelSize: 11
                         enabled: !backend.busy && backend.passwordSaved
                         Material.roundedScale: theme.radius
                         onClicked: backend.updateAll()
                         contentItem: Label {
                             text: qsTr("Update now")
+                            font.pixelSize: 11
                             // A disabled highlighted button dims its accent
                             // fill, and black on that grey is unreadable.
                             color: updatesButton.enabled ? theme.accentForeground : theme.foreground
@@ -255,13 +266,13 @@ ApplicationWindow {
                 spacing: 0
                 ScrollBar.vertical: ScrollBar {
                     policy: ScrollBar.AlwaysOn
-                    width: 10
+                    width: 6
                 }
 
                 delegate: Item {
                     required property var modelData
                     width: ListView.view.width
-                    height: modelData.type === "header" ? 38 : 64
+                    height: modelData.type === "header" ? 28 : 54
 
                     Rectangle {
                         visible: modelData.type === "header"
@@ -270,15 +281,15 @@ ApplicationWindow {
 
                         Label {
                             anchors.fill: parent
-                            anchors.leftMargin: 16
-                            anchors.rightMargin: 16
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
                             verticalAlignment: Text.AlignBottom
-                            bottomPadding: 6
+                            bottomPadding: 3
                             text: modelData.type === "header" ? modelData.name : ""
                             color: theme.accent
-                            font.pixelSize: 12
+                            font.pixelSize: 10
                             font.bold: true
-                            font.letterSpacing: 1
+                            font.letterSpacing: 0.8
                         }
                     }
 
@@ -291,9 +302,9 @@ ApplicationWindow {
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 12
-                            spacing: 8
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 8
+                            spacing: 6
 
                             CheckBox {
                                 id: rowCheck
@@ -323,7 +334,7 @@ ApplicationWindow {
                                     wrapMode: Text.Wrap
                                     maximumLineCount: 2
                                     elide: Text.ElideRight
-                                    font.pixelSize: 13
+                                    font.pixelSize: 12
                                 }
                                 Label {
                                     visible: modelData.type === "item"
@@ -335,13 +346,14 @@ ApplicationWindow {
                                     color: modelData.type === "item" && modelData.updateAvailable ? (theme.colors.yellow || theme.accent)
                                            : modelData.type === "item" && modelData.installed ? (theme.colors.green || theme.accent)
                                            : win.muted
-                                    font.pixelSize: 11
+                                    font.pixelSize: 10
                                 }
                             }
 
                             Button {
                                 visible: modelData.type === "item" && modelData.update
                                 text: qsTr("Update")
+                                font.pixelSize: 11
                                 enabled: !backend.busy && backend.passwordSaved
                                 Material.roundedScale: theme.radius
                                 onClicked: backend.updateAll()
@@ -350,6 +362,7 @@ ApplicationWindow {
                             Button {
                                 visible: modelData.type === "item" && modelData.actionOnly && !modelData.update
                                 text: qsTr("Run")
+                                font.pixelSize: 11
                                 enabled: !backend.busy
                                 Material.roundedScale: theme.radius
                                 onClicked: backend.runItem(modelData.key)
@@ -358,6 +371,7 @@ ApplicationWindow {
                             Button {
                                 visible: modelData.type === "item" && modelData.terminal
                                 text: qsTr("In terminal")
+                                font.pixelSize: 11
                                 enabled: !backend.busy
                                 Material.roundedScale: theme.radius
                                 onClicked: backend.runItem(modelData.key)
@@ -367,6 +381,7 @@ ApplicationWindow {
                                 visible: modelData.type === "item" && modelData.updateAvailable
                                 text: qsTr("Update")
                                 flat: true
+                                font.pixelSize: 11
                                 enabled: !backend.busy && backend.passwordSaved
                                 Material.roundedScale: theme.radius
                                 onClicked: backend.updateItem(modelData.key)
@@ -377,10 +392,12 @@ ApplicationWindow {
                                 visible: modelData.type === "item" && modelData.installed && modelData.removable
                                 text: qsTr("Remove")
                                 flat: true
+                                font.pixelSize: 11
                                 enabled: !backend.busy
                                 Material.roundedScale: theme.radius
                                 contentItem: Label {
                                     text: qsTr("Remove")
+                                    font.pixelSize: 11
                                     color: theme.colors.red || theme.foreground
                                     horizontalAlignment: Text.AlignHCenter
                                     verticalAlignment: Text.AlignVCenter
@@ -401,7 +418,7 @@ ApplicationWindow {
             // Журнал: что именно печатают установщики.
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: win.showLog ? 140 : 0
+                Layout.preferredHeight: win.showLog ? 110 : 0
                 visible: win.showLog
                 color: win.panel
 
@@ -417,7 +434,7 @@ ApplicationWindow {
                         text: backend.log
                         wrapMode: TextArea.NoWrap
                         font.family: "monospace"
-                        font.pixelSize: 12
+                        font.pixelSize: 11
                         color: theme.foreground
                         background: null
                         onTextChanged: cursorPosition = length
@@ -428,14 +445,14 @@ ApplicationWindow {
             // Нижняя строка: состояние и пакетные действия.
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 64
+                Layout.preferredHeight: 52
                 color: win.panel
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 16
-                    anchors.rightMargin: 16
-                    spacing: 8
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    spacing: 6
 
                     Label {
                         objectName: "statusLabel"
@@ -443,10 +460,11 @@ ApplicationWindow {
                         text: backend.status
                         elide: Text.ElideRight
                         color: win.muted
-                        font.pixelSize: 12
+                        font.pixelSize: 10
                     }
                     Button {
                         text: qsTr("Log")
+                        font.pixelSize: 11
                         checkable: true
                         checked: win.showLog
                         Material.roundedScale: theme.radius
@@ -454,6 +472,7 @@ ApplicationWindow {
                     }
                     Button {
                         text: qsTr("Clear selection")
+                        font.pixelSize: 11
                         flat: true
                         visible: backend.selectedCount > 0
                         Material.roundedScale: theme.radius
@@ -461,6 +480,7 @@ ApplicationWindow {
                     }
                     Button {
                         text: qsTr("Remove (%Ln)", "", backend.selectedCount)
+                        font.pixelSize: 11
                         visible: backend.selectedCount > 0
                         flat: true
                         enabled: !backend.busy && backend.passwordSaved
@@ -471,12 +491,14 @@ ApplicationWindow {
                         id: installButton
                         objectName: "installButton"
                         text: qsTr("Install (%Ln)", "", backend.selectedCount)
+                        font.pixelSize: 11
                         highlighted: true
                         enabled: backend.selectedCount > 0 && !backend.busy && backend.passwordSaved
                         Material.roundedScale: theme.radius
                         onClicked: backend.installSelected()
                         contentItem: Label {
                             text: qsTr("Install (%Ln)", "", backend.selectedCount)
+                            font.pixelSize: 11
                             color: installButton.enabled ? theme.accentForeground : theme.foreground
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
@@ -511,6 +533,7 @@ ApplicationWindow {
 
         Label {
             width: 380
+            font.pixelSize: 12
             wrapMode: Text.Wrap
             text: removeDialog.pendingKeys.length === 1
                   ? qsTr("Remove %1?").arg(removeDialog.pendingLabel)
@@ -524,7 +547,7 @@ ApplicationWindow {
         anchors.centerIn: Overlay.overlay
         modal: true
         focus: true
-        padding: 24
+        padding: 16
         background: Rectangle {
             color: theme.background
             border.color: theme.colors.selection
@@ -532,7 +555,7 @@ ApplicationWindow {
         }
 
         ColumnLayout {
-            spacing: 8
+            spacing: 6
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
 
@@ -544,15 +567,19 @@ ApplicationWindow {
                 ]
                 delegate: RowLayout {
                     required property var modelData
-                    spacing: 24
+                    spacing: 16
 
                     Label {
-                        Layout.preferredWidth: 80
+                        Layout.preferredWidth: 64
                         text: modelData.keys
                         color: theme.accent
+                        font.pixelSize: 11
                         font.bold: true
                     }
-                    Label { text: modelData.action }
+                    Label {
+                        text: modelData.action
+                        font.pixelSize: 11
+                    }
                 }
             }
         }

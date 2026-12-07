@@ -25,16 +25,31 @@ say() { printf '%s\n' "$*"; }
 installed_binary="$HOME/.local/bin/omarchy-addons"
 hypr_config="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.lua"
 rule_comment='-- Окно аддонов: компактное, по центру, поверх плиточных окон.'
-rule_line='o.window("^omarchy-addons$", { float = true, center = true, size = { 640, 560 } })'
+rule_line='o.window("^omarchy-addons$", { float = true, center = true, size = { 620, 500 } })'
 
 ensure_window_rule() {
   [[ -f $hypr_config ]] || { say "Нет $hypr_config — правило плавающего окна пропущено." >&2; return 0; }
-  if grep -Fq -- 'o.window("^omarchy-addons$"' "$hypr_config"; then
+  if grep -Fqx -- "$rule_line" "$hypr_config"; then
     say 'Правило плавающего окна уже есть.'
     return 0
   fi
   local backup="$hypr_config.bak.$(date +%Y%m%d-%H%M%S)"
   cp -a -- "$hypr_config" "$backup"
+  # Старое правило (другой размер) заменяется, а не дублируется.
+  python3 - "$hypr_config" <<'PY'
+import sys
+
+path = sys.argv[1]
+lines = open(path, encoding="utf-8").read().splitlines()
+kept = []
+for line in lines:
+    if line.startswith('o.window("^omarchy-addons$"'):
+        continue
+    if line.strip().startswith("-- Окно аддонов: компактное"):
+        continue
+    kept.append(line)
+open(path, "w", encoding="utf-8").write("\n".join(kept) + "\n")
+PY
   printf '\n%s\n%s\n' "$rule_comment" "$rule_line" >> "$hypr_config"
   say "Правило плавающего окна добавлено в $hypr_config (копия: $backup)."
   command -v hyprctl >/dev/null 2>&1 && hyprctl reload >/dev/null 2>&1 || true
@@ -145,4 +160,4 @@ ensure_window_rule
 
 say
 say "Готово: $installed_binary"
-say 'Окно открывается по центру поверх других, 640×560. Пункт 115 обновляет его после обновления аддона.'
+say 'Окно открывается по центру поверх других, 620×500. Пункт 115 обновляет его после обновления аддона.'
