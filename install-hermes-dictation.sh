@@ -262,29 +262,43 @@ fi
 
 if [[ $action == remove ]]; then
   target=${model:-$(current_model)}
-  if ! is_known_model "$target" || [[ $target == base ]]; then
-    printf 'Удалять нечего: %s — базовая модель Hermes, она остаётся.\n' "$target" >&2
+  if ! is_known_model "$target"; then
+    printf 'Нет такой модели: %s. Список: %s\n' "$target" "${models[*]}" >&2
+    exit 2
+  fi
+  if [[ $target == base ]]; then
+    printf 'Удалять нечего: base — базовая модель Hermes, она остаётся всегда.\n' >&2
     exit 2
   fi
   weights=$(cache_size "$target" || true)
+  active=$(current_model)
   if ((dry_run)); then
-    printf 'Будет выполнено: stt.local.model = base, удаление весов %s (%s)\n' \
-      "$target" "${weights:-нет в кэше}"
+    printf 'Будет выполнено: удаление весов %s (%s)%s\n' "$target" "${weights:-нет в кэше}" \
+      "$([[ $active == "$target" ]] && printf ', модель вернётся на base')"
     exit 0
   fi
   if ((!assume_yes)); then
-    printf 'Вернуть base и удалить веса %s%s? [y/N]: ' "$target" "${weights:+ ($weights)}"
+    printf 'Удалить веса %s%s%s? [y/N]: ' "$target" "${weights:+ ($weights)}" \
+      "$([[ $active == "$target" ]] && printf ', вернуть base')"
     read -r answer
     [[ ${answer,,} == y || ${answer,,} == да ]] || { echo 'Отменено.'; exit 1; }
   fi
   backup_config
-  hermes config set stt.local.model base
+  # Настройку трогаем, только если удаляем именно активную модель: иначе
+  # диктовка продолжает работать на том, что выбрано сейчас.
+  if [[ $active == "$target" ]]; then
+    hermes config set stt.local.model base
+  fi
   if [[ -n ${weights:-} ]]; then
     delete_weights "$target"
   else
     printf 'Весов %s в кэше не было.\n' "$target"
   fi
-  printf 'Диктовка Hermes вернулась на модель base. Язык не менялся.\n'
+  if [[ $active == "$target" ]]; then
+    printf 'Диктовка Hermes вернулась на модель base. Язык не менялся.\n'
+  else
+    printf 'Веса %s удалены. Диктовка осталась на модели %s.\n' "$target" "$active"
+  fi
   exit 0
 fi
 

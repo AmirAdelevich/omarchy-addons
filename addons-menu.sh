@@ -62,7 +62,12 @@ item "Пакеты .deb, .rpm и AppImage: правой кнопкой (Folio)" 
 item "Обновить всё: аддон и установленные здесь программы" "update:all"
 item "Raspberry Pi Imager: запись SD-карт" "program:imager"
 item "Графическое приложение: список с галочками и паролем sudo" "program:gui"
-item "Диктовка Hermes: модели Whisper (6 размеров)" "program:hermes-dictation"
+item "Hermes: диктовка — turbo, 1,55 ГБ (рекомендуется)" "program:hermes-dictation:turbo"
+item "Hermes: диктовка — large-v3, 2,95 ГБ (максимум качества)" "program:hermes-dictation:large-v3"
+item "Hermes: диктовка — medium, 1,46 ГБ" "program:hermes-dictation:medium"
+item "Hermes: диктовка — small, 463 МБ" "program:hermes-dictation:small"
+item "Hermes: диктовка — base, 141 МБ (по умолчанию у Hermes)" "program:hermes-dictation:base"
+item "Hermes: диктовка — tiny, 74 МБ (самая быстрая)" "program:hermes-dictation:tiny"
 
 # 2. ПЛАГИНЫ
 section "ПЛАГИНЫ"
@@ -110,7 +115,7 @@ run() {
     program:packages) bash "$repo/install-packages.sh" ;;
     program:imager) bash "$repo/install-imager.sh" ;;
     program:gui) bash "$repo/install-gui.sh" ;;
-    program:hermes-dictation) bash "$repo/install-hermes-dictation.sh" ;;
+    program:hermes-dictation:*) bash "$repo/install-hermes-dictation.sh" --model "${1#program:hermes-dictation:}" ;;
     program:*) bash "$repo/install-all.sh" "${1#program:}" ;;
     update:all) bash "$repo/update-all.sh" ;;
     plugin:*) bash "$repo/install-plugin.sh" "${1#plugin:}" ;;
@@ -153,7 +158,7 @@ remove_action() {
     program:packages) bash "$repo/install-packages.sh" --remove ;;
     program:imager) bash "$repo/install-imager.sh" --remove ;;
     program:gui) bash "$repo/install-gui.sh" --remove ;;
-    program:hermes-dictation) bash "$repo/install-hermes-dictation.sh" --remove ;;
+    program:hermes-dictation:*) bash "$repo/install-hermes-dictation.sh" --remove --model "${1#program:hermes-dictation:}" --yes ;;
     plugin:*) bash "$repo/install-plugin.sh" --remove "${1#plugin:}" ;;
     setting:mouse) bash "$repo/install-mouse.sh" --remove ;;
     setting:nogaps) bash "$repo/install-no-gaps.sh" --remove ;;
@@ -173,7 +178,9 @@ remove_action() {
 
 can_remove() {
   case $1 in
-    program:chrome|program:code|program:telegram|program:tailscale|program:libreoffice|program:papers|program:webapps|program:cryptopro|program:hiddify|program:autoscroll|program:miner|program:hex|program:packages|program:imager|program:gui|program:hermes-dictation|plugin:*|setting:mouse|setting:nogaps|setting:sound|setting:autoscroll|setting:keyboard|setting:runtime-autostart|setting:bt-audio|setting:connectivity-check|setting:clipboard-layout|hardware:microscope|hardware:printer|hardware:gpu-unlock)
+    # base — модель Hermes по умолчанию, её не удаляем: у пункта нет обратного действия
+    program:hermes-dictation:base) return 1 ;;
+    program:chrome|program:code|program:telegram|program:tailscale|program:libreoffice|program:papers|program:webapps|program:cryptopro|program:hiddify|program:autoscroll|program:miner|program:hex|program:packages|program:imager|program:gui|program:hermes-dictation:*|plugin:*|setting:mouse|setting:nogaps|setting:sound|setting:autoscroll|setting:keyboard|setting:runtime-autostart|setting:bt-audio|setting:connectivity-check|setting:clipboard-layout|hardware:microscope|hardware:printer|hardware:gpu-unlock)
       return 0
       ;;
   esac
@@ -193,7 +200,7 @@ action_only() {
 # графическая оболочка запускает в окне терминала, а не в журнале.
 terminal_only() {
   case $1 in
-    setting:trim|setting:runtime-autostart|setting:github|setting:mail|desktop:snapshot|program:hermes-dictation) return 0 ;;
+    setting:trim|setting:runtime-autostart|setting:github|setting:mail|desktop:snapshot) return 0 ;;
   esac
   return 1
 }
@@ -204,21 +211,11 @@ plugin_id() {
   awk -F'\t' -v name="$1" '$1 == name { print $2; found = 1 } END { exit found ? 0 : 1 }' "$table"
 }
 
-# Модель диктовки Hermes из config.yaml и каталог её весов в кэше Hugging
-# Face: только чтение, для детектора пункта 116.
+# Модель диктовки Hermes из config.yaml: только чтение, для детектора пунктов
+# 116–121.
 hermes_whisper_model() {
   awk '/^stt:/{s=1; next} /^[^ #]/{s=0} s && /^  local:/{l=1; next} l && /^    model:/{gsub(/["'"'"']/, "", $2); print $2; exit}' \
     "${HERMES_HOME:-$HOME/.hermes}/config.yaml" 2>/dev/null
-}
-
-hermes_whisper_cache() {
-  local dir
-  case $1 in
-    tiny|small|medium|large-v3) dir="models--Systran--faster-whisper-$1" ;;
-    turbo) dir="models--mobiuslabsgmbh--faster-whisper-large-v3-turbo" ;;
-    *) return 1 ;;
-  esac
-  printf '%s/hub/%s' "${HF_HOME:-$HOME/.cache/huggingface}" "$dir"
 }
 
 # Только чтение состояния: ни один детектор ничего не меняет и не просит
@@ -242,9 +239,10 @@ detect_installed() {
     program:packages) [[ -x "$local_bin/fpkg" ]] ;;
     program:imager) [[ -x "$local_bin/imager_2.0.12_amd64.AppImage" ]] ;;
     program:gui) [[ -x "$local_bin/omarchy-addons" ]] ;;
-    program:hermes-dictation)
-      model=$(hermes_whisper_model)
-      [[ -n $model && $model != base ]] && [[ -d $(hermes_whisper_cache "$model") ]]
+    program:hermes-dictation:*)
+      # «поставлено» = эта модель сейчас выбрана в Hermes; веса могли остаться в
+      # кэше и от прошлых запусков, поэтому на них не смотрим.
+      [[ $(hermes_whisper_model) == "${action#program:hermes-dictation:}" ]]
       ;;
     plugin:*)
       name=${action#plugin:}
