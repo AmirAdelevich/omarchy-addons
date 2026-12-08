@@ -281,8 +281,17 @@ for m in d.get("data") or []:
     if [[ -n $cur && $cur != "$PROVIDER" ]] && ! managed_aliases | grep -qx "$slug"; then
       continue  # чужой алиас с тем же именем не трогаем
     fi
+    # Один llama-server — одно окно: реальный контекст загруженной модели
+    # относится ко всем её id (базовый, Q4_K_M, Q5_K_M). Пока Studio ничего
+    # не держит, уже записанный размер не занижаем — иначе синк каждые
+    # 10 минут откатывал бы 196k обратно к 65536.
     ctx_for=$DEFAULT_CTX
-    [[ $id == "$MODEL_ID" && ${CTX:-0} -ge $MIN_CTX ]] && ctx_for=$CTX
+    if [[ ${CTX:-0} -ge $MIN_CTX ]]; then
+      ctx_for=$CTX
+    else
+      existing=$(config_value "providers.$PROVIDER.models.$id.context_length")
+      if [[ ${existing:-0} -ge $MIN_CTX ]]; then ctx_for=$existing; fi
+    fi
     set_if_changed "providers.$PROVIDER.models.$id.context_length" "$ctx_for" && added+=("$id")
     set_if_changed "model_aliases.$slug.model" "$id" && added+=("$slug")
     set_if_changed "model_aliases.$slug.provider" "$PROVIDER" && added+=("$slug")
