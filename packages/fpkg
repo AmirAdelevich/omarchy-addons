@@ -27,7 +27,7 @@ import sys
 import tempfile
 import time
 
-VERSION = "1.1"
+VERSION = "1.2"
 PROG = "fpkg"
 
 ARCH_MAP = {
@@ -111,9 +111,13 @@ def human(n):
         n /= 1024
 
 
+ARCHIVE_EXTS = (".tgz", ".tar.gz", ".txz", ".tar.xz", ".tbz2", ".tar.bz2",
+                ".tzst", ".tar.zst", ".tar", ".zip")
+
+
 def detect_format(path):
     with open(path, "rb") as f:
-        head = f.read(12)
+        head = f.read(512)
     if head[:8] == b"!<arch>\n":
         return "deb"
     if head[:4] == b"\xed\xab\xee\xdb":
@@ -126,7 +130,12 @@ def detect_format(path):
         return "rpm"
     if path.endswith(".AppImage") or path.endswith(".appimage"):
         return "appimage"
-    die(f"{os.path.basename(path)}: это не .deb, не .rpm и не AppImage")
+    # A vendor tarball: the same thing as a folder of packages with an installer.
+    if path.lower().endswith(ARCHIVE_EXTS) or head[257:262] == b"ustar" or any(
+            head.startswith(m) for m in (b"\x1f\x8b", b"\xfd7zXZ\x00", b"BZh",
+                                         b"\x28\xb5\x2f\xfd", b"PK\x03\x04")):
+        return "bundle"
+    die(f"{os.path.basename(path)}: это не .deb, не .rpm, не AppImage и не архив с пакетами")
 
 
 # ------------------------------------------------------------- metadata
@@ -580,12 +589,18 @@ def unowned_collisions(root, owned):
     return sorted(out)
 
 
-def make_script(pkgpath, libs, remove, overwrite=()):
-    """One shell script for one password prompt: libs, then the old package, then ours."""
+def make_script(pkgs, libs, remove=None, overwrite=()):
+    """One shell script for one password prompt: libs, then the old package, then ours.
+
+    `pkgs` may be a whole tarball's worth of packages: they go into one pacman
+    transaction, which is how their dependencies on each other get resolved.
+    """
     q = shlex.quote
+    if isinstance(pkgs, str):
+        pkgs = [pkgs]
     lines = ["#!/bin/sh",
              "# fpkg: доставить недостающие библиотеки, убрать мешающий пакет,",
-             "# затем поставить собранный пакет — одной транзакцией подряд.",
+             "# затем поставить собранные пакеты — одной транзакцией подряд.",
              "set -u"]
     if libs:
         lines += [
@@ -606,9 +621,9 @@ def make_script(pkgpath, libs, remove, overwrite=()):
             f"# Стоит тот же самый, но под другим именем пакета.",
             f"pacman -R --noconfirm {q(remove)} || pacman -Rdd --noconfirm {q(remove)}",
         ]
-    lines += [f"exec pacman -U --noconfirm"
+    lines += ["exec pacman -U --noconfirm"
               + "".join(f" --overwrite {q(p)}" for p in overwrite)
-              + f" {q(pkgpath)}"]
+              + "".join(f" {q(p)}" for p in pkgs)]
     return "\n".join(lines) + "\n"
 
 
@@ -913,8 +928,12 @@ def cmd_inspect(args):
     if not files:
         die("укажите файл: fpkg inspect ./pkg.deb", 2)
     for path in files:
-        if detect_format(path) == "appimage":
+        fmt = detect_format(path)
+        if fmt == "appimage":
             inspect_appimage(path)
+            continue
+        if fmt == "bundle":
+            inspect_bundle(path)
             continue
         meta = read_meta(path)
         pkgver, pkgrel = arch_version(meta)
@@ -1081,18 +1100,212 @@ def install_one(path, opts):
         shutil.rmtree(workdir, ignore_errors=True)
 
 
+# A vendor tarball is usually a distribution of packages plus an installer of
+# its own. CryptoPro's install.sh picks this default set (kc1) — and on Arch it
+# refuses to run at all ("you are trying to install debian packages on not
+# debian package system"), so fpkg picks the same set itself.
+CRYPTOCSP_KC1 = ("lsb-cprocsp-base", "lsb-cprocsp-rdr-64", "lsb-cprocsp-kc1-64",
+                 "lsb-cprocsp-capilite-64", "cprocsp-curl-64",
+                 "lsb-cprocsp-ca-certs")
+
+
+def opt_only(args):
+    """The value of --only, both --only a,b and --only=a,b."""
+    for i, a in enumerate(args):
+        if a.startswith("--only="):
+            return a.split("=", 1)[1]
+        if a == "--only" and i + 1 < len(args):
+            return args[i + 1]
+    return ""
+
+
+def bundle_members(work):
+    return sorted(p for p in walk_files(work) if p.endswith((".deb", ".rpm")))
+
+
+def pick_members(pkgs, names, opts):
+    """Which members of the tarball to install: --only, --all, else the vendor default."""
+    if opts["only"]:
+        chosen = []
+        for want in opts["only"].replace(",", " ").split():
+            # "base" is enough for lsb-cprocsp-base, "rdr-pcsc" for cprocsp-rdr-pcsc-64.
+            hits = [p for p in pkgs if names[p] in (
+                want, want + "-64", want.removesuffix("-64"))
+                or names[p].endswith(("-" + want, "-" + want + "-64"))]
+            if not hits:
+                die(f"в архиве нет пакета {want}")
+            chosen += hits
+        return sorted(set(chosen))
+    if opts["all"] or "lsb-cprocsp-base" not in names.values():
+        return pkgs
+    chosen = []
+    for want in CRYPTOCSP_KC1:
+        chosen += [p for p in pkgs if names[p] in (want, want.removesuffix("-64"))]
+    return sorted(set(chosen)) or pkgs
+
+
+def inspect_bundle(path):
+    label = os.path.basename(path)
+    work = tempfile.mkdtemp(prefix="fpkg-bundle-")
+    try:
+        run(["bsdtar", "-xf", path, "-C", work])
+        pkgs = bundle_members(work)
+        if not pkgs:
+            die(f"{label}: в архиве нет пакетов .deb или .rpm")
+        metas = {p: read_meta(p) for p in pkgs}
+        names = {p: pkg_name(metas[p]) for p in pkgs}
+        default = pick_members(pkgs, names, {"only": "", "all": False})
+        print(f"{label}  [архив]\n  {len(pkgs)} пакетов, по умолчанию ставятся {len(default)}")
+        for p in pkgs:
+            mark = "*" if p in default else " "
+            print(f"  {mark} {names[p]} {metas[p]['version']}  "
+                  f"({human(os.path.getsize(p))})")
+        print("  * — те, что ставит install.sh самого дистрибутива; "
+              "все остальные — через --only или --all")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def install_bundle(path, opts):
+    """A tarball of packages: build every member, install them in one transaction."""
+    label = os.path.basename(path)
+    work = tempfile.mkdtemp(prefix="fpkg-bundle-")
+    try:
+        run(["bsdtar", "-xf", path, "-C", work])
+        pkgs = bundle_members(work)
+        if not pkgs:
+            die(f"{label}: в архиве нет пакетов .deb или .rpm")
+        metas = {p: read_meta(p) for p in pkgs}
+        names = {p: pkg_name(metas[p]) for p in pkgs}
+        chosen = pick_members(pkgs, names, opts)
+
+        outdir = os.path.join(work, "out")
+        os.makedirs(outdir)
+        built, libs, seen, dup = [], set(), {}, 0
+        for p in chosen:
+            root = os.path.join(work, "stage-" + names[p])
+            os.makedirs(root)
+            unpack_payload(p, root)
+            merge_usr_trees(root)
+            hard, _soft = check_libraries(root)
+            libs |= set(hard)
+            # Two members may carry the same file; the first one keeps it, so the
+            # transaction has nothing to argue about.
+            for f in list(walk_files(root)):
+                rel = "/" + os.path.relpath(f, root)
+                if rel in seen:
+                    os.remove(f)
+                    dup += 1
+                else:
+                    seen[rel] = names[p]
+            pkg, _info = build_package(metas[p], root, outdir)
+            built.append(pkg)
+            shutil.rmtree(root, ignore_errors=True)
+
+        # Who owns these paths already: nothing (a manual unpack), this very
+        # distribution under other package names, or a stranger.
+        mine = set(names.values())
+        owners = {}
+        paths = sorted(seen)
+        for i in range(0, len(paths), 200):
+            out = run(["pacman", "-Qo", "--"] + paths[i:i + 200], check=False).stdout
+            for line in out.splitlines():
+                for sep in (" is owned by ", " принадлежит "):
+                    if sep in line:
+                        p, who = line.split(sep, 1)
+                        owners[p] = who.split()[0]
+        foreign = {p: o for p, o in owners.items() if o not in mine}
+
+        remove = None
+        if foreign and not opts["force"]:
+            ownerset = sorted(set(foreign.values()))
+            if len(ownerset) > 1:
+                listing = "\n".join(f"  {p}  ← {o}" for p, o in list(foreign.items())[:10])
+                die(f"{label}: файлы принадлежат нескольким пакетам сразу, наугад "
+                    f"убирать их нельзя:\n{listing}")
+            owner = ownerset[0]
+            share = len(foreign) / max(len(paths), 1)
+            if share < 0.2:
+                listing = "\n".join(f"  {p}" for p in list(foreign)[:10])
+                die(f"{label}: эти файлы принадлежат пакету {owner}, это не тот же "
+                    f"самый продукт — убирать его сам не буду:\n{listing}\n"
+                    f"Разберитесь вручную или поставьте с --force.")
+            # The same product, packaged under another name: the archive either
+            # replaces it or has nothing to add.
+            vers = [arch_version(metas[p])[0] for p in chosen]
+            dist_ver = max(set(vers), key=vers.count)
+            have = installed_version(owner)
+            if have and vercmp(have, dist_ver) > 0:
+                die(f"{label}: в системе уже стоит {owner} {have}, а в архиве "
+                    f"{dist_ver} — архив старее, ставить поверх нечего. "
+                    f"Если всё равно нужно — с --force (это откат версии).")
+            remove = owner
+
+        # Files left by a manual unpack: pacman refuses what it does not own,
+        # so exactly those paths get --overwrite.
+        stray = [x for x in paths if x not in owners and os.path.lexists(x)]
+        if len(stray) > 40:
+            # A whole unpacked distribution on disk: overwrite per directory
+            # instead of listing every file in the command line.
+            stray = sorted({"/".join(x.split("/")[:4]) + "/*" for x in stray})
+
+        if opts["dry_run"]:
+            say(f"{label}: можно ставить {len(chosen)} из {len(pkgs)} пакетов")
+            for p in chosen:
+                extra = "" if not installed_version(names[p]) else " (обновит)"
+                say(f"  {names[p]} {metas[p]['version']}{extra}")
+            if len(chosen) < len(pkgs) and not opts["only"]:
+                say("  остальные — через --only или --all")
+            if remove:
+                say(f"  уберёт пакет {remove} — это тот же продукт под другим именем")
+            if stray:
+                say(f"  перезапишет {len(stray)} путей, которые лежат на диске без пакета")
+            return {"ok": True, "notice": f"{label}: можно ставить {len(chosen)} пакетов"}
+
+        res = run_privileged(make_script(built, libs, remove, stray),
+                             f"fpkg ставит {len(built)} пакетов из {label}")
+        if res.returncode != 0:
+            tail = " ".join((res.stdout or "").splitlines()[-6:])
+            die(f"{label}: install не удался: {tail}")
+
+        got = [names[p] for p in chosen if installed_version(names[p])]
+        if not got:
+            die(f"{label}: pacman сообщил об успехе, но пакетов в системе нет")
+        note = f"{label}: установлено пакетов {len(got)} из {len(built)}"
+        if remove:
+            note += f" вместо пакета {remove}"
+        if len(got) != len(built):
+            note += " — часть не появилась в системе"
+        if libs:
+            now = ldconfig_sonames()
+            left = [l for l in libs if l not in now]
+            note += ("; не нашлось в репозиториях: " + ", ".join(sorted(left)[:4])
+                     if left else "; недостающие библиотеки доставлены")
+        if dup:
+            note += f"; {dup} общих файлов осталось в первом пакете"
+        say(note)
+        return {"ok": True, "notice": note, "packages": got}
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def cmd_install(args):
     opts = {"force": "--force" in args, "dry_run": "--dry-run" in args,
-            "keep": "--keep" in args, "json": "--json" in args}
-    files = [a for a in args if not a.startswith("-")]
+            "keep": "--keep" in args, "json": "--json" in args,
+            "all": "--all" in args, "only": opt_only(args)}
+    files = [a for a in args if not a.startswith("-")
+             and not (a == opts["only"] and opts["only"])]
     if not files:
         die("укажите файл: fpkg install ./pkg.deb", 2)
     results = []
     for path in files:
         if not os.path.isfile(path):
             die(f"нет файла: {path}")
-        if detect_format(path) == "appimage":
+        fmt = detect_format(path)
+        if fmt == "appimage":
             results.append(install_appimage(path, opts))
+        elif fmt == "bundle":
+            results.append(install_bundle(path, opts))
         else:
             results.append(install_one(path, opts))
     if opts["json"]:
@@ -1112,9 +1325,15 @@ def usage():
       тот же продукт, если он стоит под другим именем пакета.
       Всё это — одна транзакция и один запрос пароля.
       AppImage: кладёт в ~/.local/bin и делает ярлык в меню, без пароля.
+      Архив с пакетами (.tgz, .tar.gz, .tar.xz, .zip): ставит дистрибутив
+      целиком — каждый пакет из него становится отдельным пакетом pacman,
+      все едут одной транзакцией. По умолчанию — набор, который ставит
+      install.sh самого дистрибутива (для КриптоПро это kc1), остальные
+      пакеты — через --only или --all.
 
   {PROG} inspect ФАЙЛ
-      Метаданные, число файлов, недостающие библиотеки.
+      Метаданные, число файлов, недостающие библиотеки. Для архива — список
+      пакетов внутри и какие из них входят в набор по умолчанию.
 
   {PROG} extract ФАЙЛ [ПАПКА]
       Просто распаковать, ничего не устанавливая.
@@ -1125,6 +1344,8 @@ def usage():
 
   --dry-run   показать план, ничего не меняя
   --force     ничего не проверять и не доставлять, ставить как есть
+  --all       из архива — все пакеты, а не только набор по умолчанию
+  --only a,b  из архива — ровно эти пакеты (можно без -64 в имени)
   --keep      копировать собранный пакет в ~/Downloads
   --json      вывод для плагина Folio
 """)

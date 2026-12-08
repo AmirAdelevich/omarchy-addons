@@ -31,7 +31,7 @@ usage() {
   microscope       Микроскоп H1600: просмотр, запись, фото
   printer          Печать и сканирование (CUPS, sane-airscan, Simple Scan)
   hex              Hex: диктовка на русском (GigaAM v3)
-  packages         Пакеты .deb, .rpm и AppImage правой кнопкой (Folio)
+  packages         Пакеты .deb, .rpm, AppImage и архивы правой кнопкой (Folio)
   imager           Raspberry Pi Imager: запись SD-карт
 EOF
 }

@@ -4,7 +4,10 @@
   "actions": [
     { "id": "install", "label": "Install", "files": true,
       "types": ["application/vnd.debian.binary-package", "application/x-rpm",
-                "application/vnd.appimage", "application/x-iso9660-appimage"],
+                "application/vnd.appimage", "application/x-iso9660-appimage",
+                "application/gzip", "application/x-compressed-tar",
+                "application/x-xz", "application/x-tar", "application/zip",
+                "application/zstd"],
       "command": ["./install"], "busy": "Installing %1…" }
   ]
 }
