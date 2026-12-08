@@ -27,7 +27,7 @@ import sys
 import tempfile
 import time
 
-VERSION = "1.2"
+VERSION = "1.3"
 PROG = "fpkg"
 
 ARCH_MAP = {
@@ -1144,6 +1144,209 @@ def pick_members(pkgs, names, opts):
     return sorted(set(chosen)) or pkgs
 
 
+# An archive that is not a distribution of packages but the program itself:
+# Postman's postman-linux-x64.tar.gz holds one folder with an executable and
+# its resources. Same deal as an AppImage — no root, a link in ~/.local/bin and
+# a menu entry — only the tree stays unpacked in ~/.local/opt.
+
+def app_slug(name):
+    return re.sub(r"[^A-Za-z0-9._+-]", "-", name).strip("-").lower() or "app"
+
+
+def archive_app_root(work):
+    """The program's own folder: the single top-level directory, else the root."""
+    entries = [e for e in os.listdir(work) if not e.startswith(".")]
+    if len(entries) == 1 and os.path.isdir(os.path.join(work, entries[0])):
+        return os.path.join(work, entries[0]), entries[0]
+    return work, None
+
+
+def archive_app_binary(root, appname):
+    """The executable: by name first, then the biggest ELF near the top.
+
+    Postman keeps `Postman/Postman` as a symlink to `app/Postman`, so links are
+    skipped and the real file is what gets installed.
+    """
+    want = appname.lower()
+    runnable, elfs = [], []
+    for dirpath, dirnames, filenames in os.walk(root):
+        rel = os.path.relpath(dirpath, root)
+        depth = 0 if rel == "." else rel.count(os.sep) + 1
+        if depth >= 2:
+            dirnames[:] = []
+        for n in filenames:
+            p = os.path.join(dirpath, n)
+            if os.path.islink(p) or not is_elf(p):
+                continue
+            elfs.append(p)
+            if os.access(p, os.X_OK):
+                runnable.append(p)
+    for group in (runnable, elfs):
+        for p in group:
+            if os.path.basename(p).lower() == want:
+                return p
+        if group:
+            return max(group, key=os.path.getsize)
+    return None
+
+
+def archive_app_icon(root, appname):
+    want = appname.lower()
+    best = None
+    for dirpath, _, filenames in os.walk(root):
+        for n in filenames:
+            low = n.lower()
+            if not low.endswith((".png", ".svg")):
+                continue
+            p = os.path.join(dirpath, n)
+            width, height = png_size(p) or (0, 0)
+            named = os.path.splitext(low)[0] == want
+            if not named and width * height < 1024:
+                continue
+            key = (named, width * height, low.endswith(".png"))
+            if best is None or key > best[0]:
+                best = (key, p)
+    return best[1] if best else None
+
+
+def archive_app_desktop(root):
+    """A .desktop the archive carries, if any: Name, Comment, Categories."""
+    for dirpath, _, filenames in os.walk(root):
+        for n in filenames:
+            if not n.endswith(".desktop"):
+                continue
+            entry = {}
+            try:
+                for line in open(os.path.join(dirpath, n),
+                                 encoding="utf-8", errors="replace"):
+                    line = line.strip()
+                    if line.startswith("[") or line.startswith("#") or "=" not in line:
+                        continue
+                    k, v = line.split("=", 1)
+                    entry.setdefault(k.strip(), v.strip())
+            except OSError:
+                continue
+            if entry.get("Name"):
+                return entry
+    return {}
+
+
+def install_archive_app(work, path, opts):
+    """A tarball holding the program itself, not packages."""
+    d = appdirs()
+    root, top = archive_app_root(work)
+    appname = top or app_slug(os.path.basename(path))
+    slug = app_slug(appname)
+    opt_dir = os.path.join(os.path.expanduser("~/.local/opt"), slug)
+    desktop_path = os.path.join(d["apps"], slug + ".desktop")
+    link = os.path.join(d["bin"], slug)
+
+    binary = archive_app_binary(root, appname)
+    if binary is None:
+        listing = ", ".join(sorted(e for e in os.listdir(root))[:6])
+        die(f"{os.path.basename(path)}: в архиве нет ни пакетов .deb/.rpm, "
+            f"ни исполняемого файла — это набор данных ({listing}).")
+
+    rel = os.path.relpath(binary, root)
+    entry = archive_app_desktop(root)
+    name = entry.get("Name") or appname
+    icon_src = archive_app_icon(root, appname)
+
+    if (os.path.isdir(opt_dir) and os.path.isfile(desktop_path)
+            and not opts.get("force")):
+        note = f"{name} уже установлен в {opt_dir} — делать нечего"
+        say(note)
+        return {"ok": True, "notice": note, "package": slug}
+
+    if opts.get("dry_run"):
+        say(f"{name}: можно ставить из архива")
+        say(f"  программа: {rel} ({human(os.path.getsize(binary))})")
+        say(f"  в {opt_dir}, ссылка {link}")
+        say(f"  ярлык: {desktop_path}")
+        say("  иконка из архива" if icon_src else "  без иконки")
+        return {"ok": True, "notice": f"{name}: можно ставить"}
+
+    os.makedirs(os.path.dirname(opt_dir), exist_ok=True)
+    if os.path.isdir(opt_dir):
+        shutil.rmtree(opt_dir)
+    shutil.copytree(root, opt_dir, symlinks=True)
+    target = os.path.join(opt_dir, rel)
+    os.chmod(target, os.stat(target).st_mode | 0o111)
+
+    os.makedirs(d["bin"], exist_ok=True)
+    if os.path.lexists(link):
+        os.unlink(link)
+    os.symlink(target, link)
+
+    icon_name = slug
+    if icon_src:
+        try:
+            target_dir = icon_dir(icon_src)
+            os.makedirs(target_dir, exist_ok=True)
+            ext = os.path.splitext(icon_src)[1].lower()
+            icon_path = os.path.join(target_dir, icon_name + ext)
+            shutil.copy2(icon_src, icon_path)
+            os.chmod(icon_path, 0o644)
+        except OSError as exc:
+            say(f"иконку не скопировал ({exc.strerror}), ярлык будет без неё")
+            icon_name = "application-x-executable"
+    else:
+        icon_name = "application-x-executable"
+
+    os.makedirs(d["apps"], exist_ok=True)
+    lines = ["[Desktop Entry]", "Type=Application", f"Name={name}"]
+    if entry.get("Comment"):
+        lines.append(f"Comment={entry['Comment']}")
+    lines += [f"Exec={shlex.quote(link)} %U", f"Icon={icon_name}",
+              f"Categories={entry.get('Categories') or 'Development;'}",
+              f"Path={os.path.expanduser('~')}", "StartupNotify=true",
+              f"X-Fpkg-Source={path}"]
+    with open(desktop_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    os.chmod(desktop_path, 0o644)
+
+    refresh_menus()
+    note = f"{name} установлен в {opt_dir}, ярлык — в меню приложений"
+    say(note)
+    return {"ok": True, "notice": note, "package": slug}
+
+
+def inspect_archive_app(work, path):
+    root, top = archive_app_root(work)
+    appname = top or app_slug(os.path.basename(path))
+    binary = archive_app_binary(root, appname)
+    files = [p for p in walk_files(root) if os.path.isfile(p)]
+    print(f"{os.path.basename(path)}  [архив с программой]")
+    print(f"  файл      {path} ({human(os.path.getsize(path))})")
+    print(f"  внутри    {appname}: файлов {len(files)}, "
+          f"размер {human(sum(os.path.getsize(p) for p in files))}")
+    print(f"  программа {os.path.relpath(binary, root) if binary else 'не найдена'}")
+    print(f"  ярлык     {'есть в архиве' if archive_app_desktop(root) else 'будет создан'}")
+    print(f"  иконка    {'есть' if archive_app_icon(root, appname) else 'нет'}")
+
+
+def remove_local_app(target):
+    """Убирает программу, поставленную из архива: каталог, ссылку, ярлык, иконку."""
+    d = appdirs()
+    slug = app_slug(target.rstrip("/").rsplit("/", 1)[-1])
+    opt_dir = os.path.join(os.path.expanduser("~/.local/opt"), slug)
+    if not os.path.isdir(opt_dir):
+        return False
+    gone = [opt_dir]
+    shutil.rmtree(opt_dir)
+    for p in (os.path.join(d["bin"], slug), os.path.join(d["apps"], slug + ".desktop")):
+        if os.path.lexists(p):
+            os.unlink(p)
+            gone.append(p)
+    for p in glob.glob(os.path.join(d["icons"], "*", "apps", slug + ".*")):
+        if os.path.exists(p):
+            os.unlink(p)
+            gone.append(p)
+    refresh_menus()
+    say("удалено: " + ", ".join(gone))
+    return True
+
+
 def inspect_bundle(path):
     label = os.path.basename(path)
     work = tempfile.mkdtemp(prefix="fpkg-bundle-")
@@ -1151,7 +1354,8 @@ def inspect_bundle(path):
         run(["bsdtar", "-xf", path, "-C", work])
         pkgs = bundle_members(work)
         if not pkgs:
-            die(f"{label}: в архиве нет пакетов .deb или .rpm")
+            inspect_archive_app(work, path)
+            return
         metas = {p: read_meta(p) for p in pkgs}
         names = {p: pkg_name(metas[p]) for p in pkgs}
         default = pick_members(pkgs, names, {"only": "", "all": False})
@@ -1174,7 +1378,7 @@ def install_bundle(path, opts):
         run(["bsdtar", "-xf", path, "-C", work])
         pkgs = bundle_members(work)
         if not pkgs:
-            die(f"{label}: в архиве нет пакетов .deb или .rpm")
+            return install_archive_app(work, path, opts)
         metas = {p: read_meta(p) for p in pkgs}
         names = {p: pkg_name(metas[p]) for p in pkgs}
         chosen = pick_members(pkgs, names, opts)
@@ -1330,6 +1534,10 @@ def usage():
       все едут одной транзакцией. По умолчанию — набор, который ставит
       install.sh самого дистрибутива (для КриптоПро это kc1), остальные
       пакеты — через --only или --all.
+      Архив с программой (например postman-linux-x64.tar.gz): распаковывает
+      её в ~/.local/opt, ссылку кладёт в ~/.local/bin, ярлык — в меню.
+      Тоже без пароля. Если в архиве нет ни пакетов, ни программы, fpkg так
+      и скажет и ничего не тронет.
 
   {PROG} inspect ФАЙЛ
       Метаданные, число файлов, недостающие библиотеки. Для архива — список
@@ -1339,7 +1547,8 @@ def usage():
       Просто распаковать, ничего не устанавливая.
 
   {PROG} remove ИМЯ
-      Убрать поставленный AppImage: файл, ярлык и иконку.
+      Убрать поставленное без root: программу из архива или AppImage —
+      файлы, ссылку, ярлык и иконку.
       Пакеты .deb/.rpm удаляются обычным pacman -R.
 
   --dry-run   показать план, ничего не меняя
@@ -1367,7 +1576,8 @@ def main():
     elif cmd in ("remove", "rm", "uninstall"):
         if not args:
             die("укажите имя: fpkg remove MyApp.AppImage", 2)
-        remove_appimage(args[0])
+        if not remove_local_app(args[0]):
+            remove_appimage(args[0])
     else:
         die(f"неизвестная команда: {cmd} (см. {PROG} --help)", 2)
 
