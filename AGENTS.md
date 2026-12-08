@@ -288,6 +288,25 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
 - `--remove` снимает таймер, алиасы из списка, провайдера, ключ и
   auto-switch; Studio и модели не трогает.
 
+## Виджет Studio Pulse
+
+- Пункт 27 (`plugin:studio-pulse`) вызывает `install-studio-pulse.sh`; случай
+  в `run` и `remove_action` стоит **до** общего `plugin:*`, иначе имя уйдёт в
+  `install-plugin.sh` и `plugins.tsv`, где его нет.
+- Исходники — каталог `studio-pulse/` этого репозитория, без отдельного репо
+  и без git-клона в `plugins`. Установщик копирует его в
+  `~/.config/omarchy/plugins/io.github.amiradelevich.studio-pulse`, поэтому
+  обновление аддона плюс повторный запуск 27 и есть обновление виджета.
+- `installed` — `manifest.json` в каталоге плагина; ключ `plugin:*` из
+  `plugins.tsv` здесь не работает.
+- Виджет не ставит пакетов: нужны `python3`, `ss` (iproute2) и `nvidia-smi`.
+  Ключ Studio API берётся из `~/.hermes/.env` (его заводит пункт 122); без
+  ключа виджет тускнеет, и установщик об этом предупреждает.
+- Настройки виджета живут в `shell.json` (`look`, `theme`, `speed`,
+  `context`, `interval`), установщик их не переписывает.
+- `--remove` снимает виджет с панели и удаляет каталог; Studio, Hermes и
+  модели не трогает.
+
 ## Раскладка клавиатуры
 
 - Пункт 38 вызывает `install-keyboard.sh`: дописывает в

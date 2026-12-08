@@ -79,6 +79,7 @@ item "Экраны: профили раскладки на горячее под
 item "Менеджер плагинов Omarchy: установка и обновление из бара" "plugin:plugin-manager"
 item "Сайты и сервер: страницы и быстрая проверка VDS" "plugin:links"
 item "GitHub: уведомления, PR и Issues в баре" "plugin:github"
+item "Studio Pulse: контекст, токены и GPU Unsloth Studio в баре" "plugin:studio-pulse"
 
 # 3. НАСТРОЙКИ
 section "НАСТРОЙКИ"
@@ -123,6 +124,7 @@ run() {
     program:hermes-studio) bash "$repo/install-hermes-studio.sh" ;;
     program:*) bash "$repo/install-all.sh" "${1#program:}" ;;
     update:all) bash "$repo/update-all.sh" ;;
+    plugin:studio-pulse) bash "$repo/install-studio-pulse.sh" ;;
     plugin:*) bash "$repo/install-plugin.sh" "${1#plugin:}" ;;
     setting:mouse) bash "$repo/install-mouse.sh" ;;
     setting:nogaps) bash "$repo/install-no-gaps.sh" ;;
@@ -166,6 +168,7 @@ remove_action() {
     program:gui) bash "$repo/install-gui.sh" --remove ;;
     program:hermes-dictation:*) bash "$repo/install-hermes-dictation.sh" --remove --model "${1#program:hermes-dictation:}" --yes ;;
     program:hermes-studio) bash "$repo/install-hermes-studio.sh" --remove ;;
+    plugin:studio-pulse) bash "$repo/install-studio-pulse.sh" --remove ;;
     plugin:*) bash "$repo/install-plugin.sh" --remove "${1#plugin:}" ;;
     setting:mouse) bash "$repo/install-mouse.sh" --remove ;;
     setting:nogaps) bash "$repo/install-no-gaps.sh" --remove ;;
@@ -253,6 +256,9 @@ detect_installed() {
       ;;
     program:hermes-studio)
       hermes config get providers.studio.base_url 2>/dev/null | grep -q '^http'
+      ;;
+    plugin:studio-pulse)
+      [[ -f "$plugins_dir/io.github.amiradelevich.studio-pulse/manifest.json" ]]
       ;;
     plugin:*)
       name=${action#plugin:}

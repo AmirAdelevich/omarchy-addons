@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.amiradelevich.studio-pulse",
+  "name": "Studio Pulse",
+  "version": "1.1.0",
+  "author": "AmirAdelevich",
+  "license": "MIT",
+  "description": "Live Unsloth Studio stats in the bar: context used as a ring or bar, generation speed, prefill and time to first token, with a popup for details and a few switches.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Studio Pulse",
+    "description": "Unsloth Studio: контекст, скорость токенов. Левый клик — подробности, правый — вид, средний — открыть Studio.",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}
