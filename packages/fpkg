@@ -27,7 +27,7 @@ import sys
 import tempfile
 import time
 
-VERSION = "1.0"
+VERSION = "1.1"
 PROG = "fpkg"
 
 ARCH_MAP = {
@@ -337,6 +337,68 @@ def walk_files(root):
             p = os.path.join(dirpath, n)
             if not os.path.islink(p):
                 yield p
+
+
+# Arch is usr-merged: /bin, /sbin, /lib, /lib64 and /usr/lib64 are symlinks the
+# `filesystem` package owns, so a payload carrying its own copies (Debian keeps
+# /usr/lib64 and /usr/lib side by side) fails the whole transaction with
+# "conflicting files: /usr/lib64 exists in filesystem". Fold those trees into
+# the one Arch path before the package is built.
+USRMERGE = {"bin": "usr/bin", "sbin": "usr/bin", "lib": "usr/lib",
+            "lib64": "usr/lib", "usr/sbin": "usr/bin", "usr/lib64": "usr/lib"}
+
+
+def same_file(a, b):
+    try:
+        if os.path.getsize(a) != os.path.getsize(b):
+            return False
+        with open(a, "rb") as fa, open(b, "rb") as fb:
+            while True:
+                ca, cb = fa.read(1 << 16), fb.read(1 << 16)
+                if ca != cb:
+                    return False
+                if not ca:
+                    return True
+    except OSError:
+        return False
+
+
+def prune_empty(path):
+    for dirpath, _, _ in os.walk(path, topdown=False):
+        try:
+            os.rmdir(dirpath)
+        except OSError:
+            pass
+
+
+def fold_tree(src, dst, root, dropped):
+    for entry in sorted(os.listdir(src)):
+        s, d = os.path.join(src, entry), os.path.join(dst, entry)
+        if os.path.isdir(s) and not os.path.islink(s):
+            os.makedirs(d, exist_ok=True)
+            fold_tree(s, d, root, dropped)
+        elif os.path.lexists(d):
+            # /lib64 and /usr/lib are one directory on Arch, so the file already
+            # sitting there is the one the program would see. Keep it, drop the twin.
+            if not (os.path.isfile(s) and not os.path.islink(d) and same_file(s, d)):
+                dropped.append(os.path.relpath(s, root))
+            os.remove(s)
+        else:
+            os.makedirs(dst, exist_ok=True)
+            shutil.move(s, d)
+
+
+def merge_usr_trees(root):
+    """Fold /bin, /sbin, /lib, /lib64 into the usr-merged paths Arch uses."""
+    dropped = []
+    for src_rel, dst_rel in USRMERGE.items():
+        src, dst = os.path.join(root, src_rel), os.path.join(root, dst_rel)
+        if os.path.islink(src) or not os.path.isdir(src):
+            continue
+        os.makedirs(dst, exist_ok=True)
+        fold_tree(src, dst, root, dropped)
+        prune_empty(src)
+    return dropped
 
 
 def is_elf(path):
@@ -871,6 +933,7 @@ def cmd_inspect(args):
         root = tempfile.mkdtemp(prefix="fpkg-insp-")
         try:
             unpack_payload(path, root)
+            merge_usr_trees(root)
             n = sum(1 for _ in walk_files(root))
             print(f"  файлов    {n}")
             hard, soft = check_libraries(root)
@@ -918,6 +981,7 @@ def install_one(path, opts):
     os.makedirs(outdir)
     try:
         unpack_payload(path, root)
+        folded = merge_usr_trees(root)
         hard, soft = check_libraries(root)
         total = sum(1 for _ in walk_files(root))
         size = sum(os.path.getsize(p) for p in walk_files(root))
@@ -975,6 +1039,8 @@ def install_one(path, opts):
                     + ", ".join(sorted(soft)[:6]))
             if stray:
                 say(f"  перезапишет {len(stray)} файлов, которые лежат на диске без пакета")
+            if folded:
+                say("  сведёт /lib64, /lib и /sbin в /usr — на Arch это те же каталоги")
             if meta["scripts"]:
                 say(f"  скрипты пакета не выполняются: {', '.join(meta['scripts'])}")
             return {"ok": True, "notice": f"{label}: можно ставить"}
