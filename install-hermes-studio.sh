@@ -192,7 +192,10 @@ model_signature() {
   ids=$(curl -sS -m 10 -H "Authorization: Bearer $STUDIO_KEY" "$BASE/v1/models" | python3 -c 'import json,sys
 d=json.load(sys.stdin)
 print("|".join(sorted(m.get("id","") for m in (d.get("data") or []))))') || return 1
-  printf '%s|%s' "$ids" "$MODEL_ID" | md5sum | cut -d" " -f1
+  # Контекст входит в подпись: перезагрузка модели с другой длиной окна
+  # должна перезаписать providers.studio.models.*, иначе быстрый путь
+  # «ничего не изменилось» оставит в конфиге старое 196k при живых 131k.
+  printf '%s|%s|%s' "$ids" "$MODEL_ID" "${CTX:-0}" | md5sum | cut -d" " -f1
 }
 
 ping_model() {
