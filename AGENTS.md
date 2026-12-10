@@ -175,7 +175,7 @@ bash -n addons-menu.sh install-all.sh install-plugin.sh check-updates.sh \
         install-mouse.sh install-no-gaps.sh install-sound-boost.sh \
         install-keyboard.sh restore-desktop.sh install-miner.sh miner/*.sh printer/*.sh install-hex.sh \
         install-packages.sh install-imager.sh install-gpu-unlock.sh install-clipboard-layout.sh \
-        install-gui.sh install-hermes-dictation.sh install-hermes-studio.sh packages/foreign-packages/install imager/launcher.sh
+        install-gui.sh install-hermes-dictation.sh install-hermes-studio.sh packages/foreign-packages/install imager/launcher.sh torgi/install.sh
 bash addons-menu.sh --list
 bash addons-menu.sh --json | jq -e '.items | length > 0'
 bash addons-menu.sh --run 99     # должен вернуть код 2 и объяснить ошибку
@@ -456,6 +456,36 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
 - `--remove` убирает образ, обёртку, ярлык и иконку; настройки в
   `~/.config/Raspberry Pi` остаются.
 
+## Торги Федресурса (torgi)
+
+- Пункт 127 (`program:torgi`) вызывает `torgi/install.sh`; случай в `run`,
+  `remove_action` и `can_remove` стоит до общего `program:*`, иначе имя уйдёт в
+  `install-all.sh`. Компонент `torgi` там тоже есть и просто зовёт этот скрипт.
+- Ставится не готовый образ, а сборка из GitHub: скрипт клонирует
+  `AmirAdelevich/torgi` в `${XDG_CACHE_HOME:-~/.cache}/omarchy-addons/torgi-src`
+  и запускает `package/install.sh --user --no-deps` из самого репозитория
+  приложения. Своей логики сборки в аддоне быть не должно: правила установки
+  живут в torgi, иначе они разъедутся.
+- Репозиторий приложения приватный. Клон идёт через `gh repo clone`, когда gh
+  авторизован; без доступа скрипт объясняет, что нужен пункт 39, а не молча
+  падает на 404. Не подменять клон на публичный архив и не вшивать токен.
+- «Уже установлено» = бинарник и ярлык на месте **и** коммит в
+  `~/.local/state/omarchy-addons/torgi.commit` совпадает с `HEAD` клона.
+  Один бинарник без ярлыка — недоделанная установка, повторный запуск её
+  дозавершает.
+- `--remove` снимает бинарник, ярлык, иконку, `~/.local/share/torgi/scripts` и
+  `~/.local/share/licenses/torgi`. Каталог данных `~/.local/share/torgi` — это
+  одновременно каталог данных приложения, поэтому прогоны, `settings.json` и
+  выгрузки не трогаются: удалить их можно только `--purge`. Не «чистить» этот
+  каталог целиком.
+- Детектор пункта — `~/.local/bin/torgi` и `torgi.desktop`, без `pacman -Q`.
+- В работе нужны `python3`, `pdftotext` (poppler) и `unzip`; установщик
+  предупреждает, `--status` показывает, чего нет. Пакеты (`base-devel`, `cmake`,
+  `qt6-base`, `qt6-declarative`, `python`, `poppler`, `unzip`, `git`) доставляются
+  только при отсутствии — sudo не спрашивается на каждом запуске.
+- Окно 1120×760 и не разворачивается на весь экран; правило Hyprland в README
+  необязательное, в конфиг пользователя установщик его не пишет.
+
 ## Bluetooth-наушники
 
 - Пункт 311 вызывает `install-bt-audio.sh`: переводит карты Bluetooth в A2DP
@@ -587,6 +617,7 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
 | `install-hermes-dictation.sh` | Диктовка Hermes: модели Whisper по одной на пункт 116–121, `--list`, `--status`, `--remove` |
 | `install-packages.sh` | `fpkg` и плагин Folio: `.deb`, `.rpm`, AppImage правой кнопкой |
 | `install-imager.sh` | Raspberry Pi Imager: AppImage и обёртка для Wayland |
+| `torgi/install.sh` | Торги Федресурса: сборка приложения из GitHub, `--status`, `--remove`, `--purge` |
 | `imager/` | Закреплённый AppImage, иконка и launcher |
 | `install-gpu-unlock.sh` | Разлочка тензорных ядер GeForce: пакеты, cmdline, образ, `--status`, `--bench`, `--remove` |
 | `install-hermes-studio.sh` | Hermes + Unsloth Studio: провайдер и алиасы на все модели, таймер автосинка, `--sync`, `--status`, `--remove` |

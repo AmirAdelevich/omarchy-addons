@@ -6,7 +6,7 @@ set -euo pipefail
 
 repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
-components=(chrome code telegram tailscale libreoffice papers webapps cryptopro hiddify autoscroll default-browser microscope printer hex packages imager)
+components=(chrome code telegram tailscale libreoffice papers webapps cryptopro hiddify autoscroll default-browser microscope printer hex packages imager torgi)
 
 usage() {
   cat <<'EOF'
@@ -33,6 +33,7 @@ usage() {
   hex              Hex: диктовка на русском (GigaAM v3)
   packages         Пакеты .deb, .rpm, AppImage и архивы правой кнопкой (Folio)
   imager           Raspberry Pi Imager: запись SD-карт
+  torgi            Торги Федресурса: сбор лотов, протоколов и цен
 EOF
 }
 
@@ -283,6 +284,10 @@ remove_packages() { bash "$repo_dir/install-packages.sh" --remove; }
 
 remove_imager() { bash "$repo_dir/install-imager.sh" --remove; }
 
+install_torgi() { bash "$repo_dir/torgi/install.sh"; }
+
+remove_torgi() { bash "$repo_dir/torgi/install.sh" --remove; }
+
 remove_default_browser() {
   echo 'Браузер по умолчанию не откатывается: выбери другой в настройках системы.'
   return 2
@@ -308,7 +313,7 @@ fi
 for component in "${selected[@]}"; do
   case $component in
     -h|--help) usage; exit 0 ;;
-    chrome|code|telegram|tailscale|libreoffice|papers|webapps|cryptopro|hiddify|autoscroll|default-browser|microscope|printer|hex|packages|imager) ;;
+    chrome|code|telegram|tailscale|libreoffice|papers|webapps|cryptopro|hiddify|autoscroll|default-browser|microscope|printer|hex|packages|imager|torgi) ;;
     *) usage >&2; die "Неизвестный компонент: $component" ;;
   esac
 done

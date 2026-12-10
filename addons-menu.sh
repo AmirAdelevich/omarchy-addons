@@ -95,6 +95,7 @@ item "Hermes + Studio: модели, алиасы, проверка связи" 
 item "Unsloth Studio: разгон модели под видеокарту (по VRAM)" "program:studio-tuning"
 item "Antigravity: снять региональную проверку (патч ядра и CLI)" "program:antigravity-bypass"
 item "Antigravity: патч, прокси и допуск аккаунта (проверить)" "program:antigravity-bypass-status"
+item "Торги Федресурса: сбор лотов, протоколов и цен" "program:torgi"
 
 # 2. ПЛАГИНЫ
 section "ПЛАГИНЫ"
@@ -139,6 +140,7 @@ item "Снимок рабочего стола: тема, панель, конф
 
 run() {
   case $1 in
+    program:torgi) bash "$repo/torgi/install.sh" ;;
     program:miner) bash "$repo/install-miner.sh" ;;
     program:hex) bash "$repo/install-hex.sh" ;;
     program:packages) bash "$repo/install-packages.sh" ;;
@@ -198,6 +200,7 @@ run() {
 # Удаление пункта. Возвращает 2, если удалять нечего или нечем.
 remove_action() {
   case $1 in
+    program:torgi) bash "$repo/torgi/install.sh" --remove ;;
     program:chrome|program:code|program:telegram|program:tailscale|program:libreoffice|program:papers|program:webapps|program:cryptopro|program:hiddify|program:autoscroll)
       bash "$repo/install-all.sh" --remove "${1#program:}"
       ;;
@@ -232,7 +235,7 @@ can_remove() {
   case $1 in
     # base — модель Hermes по умолчанию, её не удаляем: у пункта нет обратного действия
     program:hermes-dictation:base) return 1 ;;
-    program:chrome|program:code|program:telegram|program:tailscale|program:libreoffice|program:papers|program:webapps|program:cryptopro|program:hiddify|program:autoscroll|program:miner|program:hex|program:packages|program:imager|program:gui|program:hermes-dictation:*|program:hermes-studio|program:studio-tuning|program:antigravity-bypass|plugin:*|setting:mouse|setting:nogaps|setting:sound|setting:autoscroll|setting:keyboard|setting:runtime-autostart|setting:bt-audio|setting:connectivity-check|setting:clipboard-layout|hardware:microscope|hardware:printer|hardware:gpu-unlock)
+    program:chrome|program:code|program:telegram|program:tailscale|program:libreoffice|program:papers|program:webapps|program:cryptopro|program:hiddify|program:autoscroll|program:miner|program:hex|program:packages|program:imager|program:gui|program:hermes-dictation:*|program:hermes-studio|program:studio-tuning|program:antigravity-bypass|program:torgi|plugin:*|setting:mouse|setting:nogaps|setting:sound|setting:autoscroll|setting:keyboard|setting:runtime-autostart|setting:bt-audio|setting:connectivity-check|setting:clipboard-layout|hardware:microscope|hardware:printer|hardware:gpu-unlock)
       return 0
       ;;
   esac
@@ -292,6 +295,7 @@ detect_installed() {
     program:packages) [[ -x "$local_bin/fpkg" ]] ;;
     program:imager) [[ -x "$local_bin/imager_2.0.12_amd64.AppImage" ]] ;;
     program:gui) [[ -x "$local_bin/omarchy-addons" ]] ;;
+    program:torgi) [[ -x "$local_bin/torgi" && -f "$apps_dir/torgi.desktop" ]] ;;
     program:hermes-dictation:*)
       # «поставлено» = эта модель сейчас выбрана в Hermes; веса могли остаться в
       # кэше и от прошлых запусков, поэтому на них не смотрим.
