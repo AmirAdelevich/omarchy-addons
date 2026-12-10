@@ -70,6 +70,8 @@ item "Hermes: диктовка — base, 141 МБ (по умолчанию у He
 item "Hermes: диктовка — tiny, 74 МБ (самая быстрая)" "program:hermes-dictation:tiny"
 item "Hermes: все модели Unsloth Studio (автосинк)" "program:hermes-studio"
 item "Hermes + Studio: модели, алиасы, проверка связи" "program:hermes-studio-status"
+item "Antigravity: снять региональную проверку (патч ядра и CLI)" "program:antigravity-bypass"
+item "Antigravity: патч, прокси и допуск аккаунта (проверить)" "program:antigravity-bypass-status"
 
 # 2. ПЛАГИНЫ
 section "ПЛАГИНЫ"
@@ -121,6 +123,8 @@ run() {
     program:gui) bash "$repo/install-gui.sh" ;;
     program:hermes-dictation:*) bash "$repo/install-hermes-dictation.sh" --model "${1#program:hermes-dictation:}" ;;
     program:hermes-studio-status) bash "$repo/install-hermes-studio.sh" --status ;;
+    program:antigravity-bypass-status) bash "$repo/install-antigravity-bypass.sh" --status ;;
+    program:antigravity-bypass) bash "$repo/install-antigravity-bypass.sh" ;;
     program:hermes-studio) bash "$repo/install-hermes-studio.sh" ;;
     program:*) bash "$repo/install-all.sh" "${1#program:}" ;;
     update:all) bash "$repo/update-all.sh" ;;
@@ -168,6 +172,7 @@ remove_action() {
     program:gui) bash "$repo/install-gui.sh" --remove ;;
     program:hermes-dictation:*) bash "$repo/install-hermes-dictation.sh" --remove --model "${1#program:hermes-dictation:}" --yes ;;
     program:hermes-studio) bash "$repo/install-hermes-studio.sh" --remove ;;
+    program:antigravity-bypass) bash "$repo/install-antigravity-bypass.sh" --remove ;;
     plugin:studio-pulse) bash "$repo/install-studio-pulse.sh" --remove ;;
     plugin:*) bash "$repo/install-plugin.sh" --remove "${1#plugin:}" ;;
     setting:mouse) bash "$repo/install-mouse.sh" --remove ;;
@@ -190,7 +195,7 @@ can_remove() {
   case $1 in
     # base — модель Hermes по умолчанию, её не удаляем: у пункта нет обратного действия
     program:hermes-dictation:base) return 1 ;;
-    program:chrome|program:code|program:telegram|program:tailscale|program:libreoffice|program:papers|program:webapps|program:cryptopro|program:hiddify|program:autoscroll|program:miner|program:hex|program:packages|program:imager|program:gui|program:hermes-dictation:*|program:hermes-studio|plugin:*|setting:mouse|setting:nogaps|setting:sound|setting:autoscroll|setting:keyboard|setting:runtime-autostart|setting:bt-audio|setting:connectivity-check|setting:clipboard-layout|hardware:microscope|hardware:printer|hardware:gpu-unlock)
+    program:chrome|program:code|program:telegram|program:tailscale|program:libreoffice|program:papers|program:webapps|program:cryptopro|program:hiddify|program:autoscroll|program:miner|program:hex|program:packages|program:imager|program:gui|program:hermes-dictation:*|program:hermes-studio|program:antigravity-bypass|plugin:*|setting:mouse|setting:nogaps|setting:sound|setting:autoscroll|setting:keyboard|setting:runtime-autostart|setting:bt-audio|setting:connectivity-check|setting:clipboard-layout|hardware:microscope|hardware:printer|hardware:gpu-unlock)
       return 0
       ;;
   esac
@@ -201,7 +206,7 @@ can_remove() {
 # открывают страницу.
 action_only() {
   case $1 in
-    update:all|hardware:printer-status|hardware:printer-web|hardware:printer-pin|hardware:gpu-unlock-status|program:hermes-studio-status) return 0 ;;
+    update:all|hardware:printer-status|hardware:printer-web|hardware:printer-pin|hardware:gpu-unlock-status|program:hermes-studio-status|program:antigravity-bypass-status) return 0 ;;
   esac
   return 1
 }
@@ -256,6 +261,13 @@ detect_installed() {
       ;;
     program:hermes-studio)
       hermes config get providers.studio.base_url 2>/dev/null | grep -q '^http'
+      ;;
+    program:antigravity-bypass)
+      # «поставлено» = ядро пропатчено и обёртка запуска на месте; отказ
+      # Google по аккаунту на это не влияет.
+      [[ -f /opt/Antigravity/resources/bin/language_server.bin &&
+        -f /opt/Antigravity/resources/bin/language_server.agybak &&
+        -x $local_bin/antigravity-proxy ]]
       ;;
     plugin:studio-pulse)
       [[ -f "$plugins_dir/io.github.amiradelevich.studio-pulse/manifest.json" ]]

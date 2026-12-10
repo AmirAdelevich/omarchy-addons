@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Запуск Antigravity через внешний выход. Ставится аддоном omarchy-addons.
+#
+# Приложение состоит из двух частей, и прокси им нужен по-разному:
+# Go-ядро (language_server) читает HTTPS_PROXY/HTTP_PROXY, а оболочка на
+# Chromium — только свой флаг --proxy-server. Поэтому выставляется и то и другое.
+#
+# Готовый прокси берётся на одном из обычных портов (Hiddify, sing-box, Clash).
+# Если ни один не слушает, поднимается текущий профиль Hiddify на 2080 —
+# и гасится вместе с приложением.
+set -euo pipefail
+
+APP=${AG_APP:-/opt/Antigravity/antigravity}
+HIDDIFY=${AG_HIDDIFY:-/usr/lib/hiddify/HiddifyCli}
+PROFILE_DIR="$HOME/.local/share/app.hiddify.com/configs"
+PORTS=(2080 10808 7890 12334)
+BYPASS='localhost;127.0.0.1;::1'
+
+started=''
+
+port_open() { ss -ltn "sport = :$1" 2>/dev/null | grep -q LISTEN; }
+
+cleanup() {
+  if [[ -n $started ]]; then
+    kill "$started" 2>/dev/null || true
+  fi
+}
+
+trap cleanup EXIT
+
+find_port() {
+  local p
+  for p in "${PORTS[@]}"; do
+    if port_open "$p"; then
+      printf '%s\n' "$p"
+      return 0
+    fi
+  done
+  return 1
+}
+
+port=''
+if ! port=$(find_port); then
+  profile=$(ls -t "$PROFILE_DIR"/*.json 2>/dev/null | head -n1 || true)
+  if [[ -n $profile && -x $HIDDIFY ]]; then
+    "$HIDDIFY" run -c "$profile" --in-proxy-port 2080 --log warn >/dev/null 2>&1 &
+    started=$!
+    for _ in $(seq 1 60); do
+      port_open 2080 && break
+      sleep 0.5
+    done
+    if port_open 2080; then
+      port=2080
+    else
+      printf 'Прокси на 2080 не поднялся, запускаю без него\n' >&2
+      port=''
+    fi
+  else
+    printf 'Нет активного прокси и нет профиля Hiddify: запускаю без прокси\n' >&2
+  fi
+fi
+
+if [[ -z $port ]]; then
+  exec "$APP" "$@"
+fi
+
+printf 'Antigravity через 127.0.0.1:%s\n' "$port"
+export HTTPS_PROXY="http://127.0.0.1:$port"
+export HTTP_PROXY="http://127.0.0.1:$port"
+export ALL_PROXY="socks5://127.0.0.1:$port"
+"$APP" --proxy-server="http://127.0.0.1:$port" --proxy-bypass-list="$BYPASS" "$@"
