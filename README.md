@@ -121,6 +121,7 @@ omarchy restart shell
 311. Bluetooth-наушники: перевести в A2DP, вернуть качественный звук (см. раздел ниже).
 312. Проверка интернета: убрать ложное «ограниченный доступ» в баре (см. раздел ниже).
 313. Копирование и вставка при русской раскладке: `SUPER+C` / `SUPER+V` (см. раздел ниже).
+314. Bluetooth-колонка: не засыпает, пока включён компьютер (см. раздел ниже).
 
 **4. Оборудование**
 
@@ -752,6 +753,49 @@ bash install-bt-audio.sh --remove         # вернуть автоматиче�
 pactl list cards | grep "Active Profile"          # headset-head-unit = HFP
 pactl list source-outputs | grep -E "application.name|Source:"
 ```
+
+## Bluetooth-колонка: не засыпает
+
+Колонки и саундбары (LG, JBL, Anker и подобные) выключаются через 10–20 минут без
+входного сигнала. Со стороны компьютера это две вещи: WirePlumber останавливает
+бездействующий A2DP-узел через 5 секунд, а колонка трактует остановку потока как
+«нет сигнала» и запускает свой таймер выключения.
+
+Пункт **314** (можно вводить `3.14`) закрывает обе причины:
+
+- закрепляет `session.suspend-timeout-seconds = 0` у всех Bluetooth-выходов, поэтому
+  A2DP-соединение не разрывается в простое;
+- держит на выходе колонки открытый поток с тихим шумом **−50 dBFS** (пик около
+  −36 dBFS): в комнате его не слышно, но это не цифровая тишина, и таймер «нет
+  сигнала» не запускается;
+- если выход пропал, раз в минуту сам пробует подключиться к спаренным
+  аудиоустройствам.
+
+```bash
+bash install-bt-soundbar-keepalive.sh           # включить
+bash install-bt-soundbar-keepalive.sh --status  # состояние: поток, правило, служба, выходы
+bash install-bt-soundbar-keepalive.sh --remove  # выключить и удалить
+```
+
+Файлы аддона: `~/.local/share/omarchy-addons/bt-keepalive.wav`,
+`~/.local/bin/omarchy-addons-bt-keepalive`,
+`~/.config/wireplumber/wireplumber.conf.d/90-bt-keepalive-no-suspend.conf` и служба
+`omarchy-addons-bt-keepalive.service`. Служба работает только в пользовательской
+сессии, отдельного пароля не требует.
+
+Проверить, что поток идёт и узел не усыпляется:
+
+```bash
+pactl list short sinks | grep bluez                              # состояние RUNNING
+pactl list short sink-inputs | wc -l                              # поток аддона виден
+wpctl inspect "$(wpctl status | awk '/SN5R|bluez/{print $1; exit}' | tr -d '.')" | grep suspend
+```
+
+Если колонка всё равно выключается, отключи в ней самой автовыключение: у LG
+это долгое нажатие `ⓘ` (Information) на пульте около 3 секунд, в дисплее
+появится `OFF - AUTO POWER`. Переподключение по Bluetooth перетягивает колонку в
+BT-вход, поэтому перед прослушиванием через оптику/HDMI службу лучше остановить:
+`systemctl --user stop omarchy-addons-bt-keepalive`.
 
 ## Проверка доступа в интернет
 

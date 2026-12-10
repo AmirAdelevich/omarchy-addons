@@ -122,6 +122,7 @@ item "Почта: подключить Яндекс и Gmail (himalaya)" "settin
 item "Bluetooth-наушники: качественный звук (A2DP)" "setting:bt-audio"
 item "Проверка интернета: убрать ложное «ограниченный доступ»" "setting:connectivity-check"
 item "Копирование и вставка: работают при русской раскладке" "setting:clipboard-layout"
+item "Bluetooth-колонка: не засыпает, пока включён компьютер" "setting:bt-keepalive"
 
 # 4. ОБОРУДОВАНИЕ
 section "ОБОРУДОВАНИЕ"
@@ -173,6 +174,7 @@ run() {
     setting:bt-audio) bash "$repo/install-bt-audio.sh" ;;
     setting:connectivity-check) bash "$repo/install-connectivity-check.sh" ;;
     setting:clipboard-layout) bash "$repo/install-clipboard-layout.sh" ;;
+    setting:bt-keepalive) bash "$repo/install-bt-soundbar-keepalive.sh" ;;
     hardware:fans) bash "$repo/restore-desktop.sh" --fan-only ;;
     hardware:microscope) bash "$repo/install-all.sh" microscope ;;
     hardware:printer) bash "$repo/printer/install.sh" ;;
@@ -224,6 +226,7 @@ remove_action() {
     setting:bt-audio) bash "$repo/install-bt-audio.sh" --remove ;;
     setting:connectivity-check) bash "$repo/install-connectivity-check.sh" --remove ;;
     setting:clipboard-layout) bash "$repo/install-clipboard-layout.sh" --remove ;;
+    setting:bt-keepalive) bash "$repo/install-bt-soundbar-keepalive.sh" --remove ;;
     hardware:microscope) bash "$repo/microscope/uninstall.sh" ;;
     hardware:printer) bash "$repo/printer/install.sh" --remove ;;
     hardware:gpu-unlock) bash "$repo/install-gpu-unlock.sh" --remove ;;
@@ -235,7 +238,7 @@ can_remove() {
   case $1 in
     # base — модель Hermes по умолчанию, её не удаляем: у пункта нет обратного действия
     program:hermes-dictation:base) return 1 ;;
-    program:chrome|program:code|program:telegram|program:tailscale|program:libreoffice|program:papers|program:webapps|program:cryptopro|program:hiddify|program:autoscroll|program:miner|program:hex|program:packages|program:imager|program:gui|program:hermes-dictation:*|program:hermes-studio|program:studio-tuning|program:antigravity-bypass|program:torgi|plugin:*|setting:mouse|setting:nogaps|setting:sound|setting:autoscroll|setting:keyboard|setting:runtime-autostart|setting:bt-audio|setting:connectivity-check|setting:clipboard-layout|hardware:microscope|hardware:printer|hardware:gpu-unlock)
+    program:chrome|program:code|program:telegram|program:tailscale|program:libreoffice|program:papers|program:webapps|program:cryptopro|program:hiddify|program:autoscroll|program:miner|program:hex|program:packages|program:imager|program:gui|program:hermes-dictation:*|program:hermes-studio|program:studio-tuning|program:antigravity-bypass|program:torgi|plugin:*|setting:mouse|setting:nogaps|setting:sound|setting:autoscroll|setting:keyboard|setting:runtime-autostart|setting:bt-audio|setting:connectivity-check|setting:clipboard-layout|setting:bt-keepalive|hardware:microscope|hardware:printer|hardware:gpu-unlock)
       return 0
       ;;
   esac
@@ -333,6 +336,7 @@ detect_installed() {
     setting:mail) [[ -f "$config_home/himalaya/config.toml" ]] ;;
     setting:connectivity-check) [[ -f /etc/NetworkManager/conf.d/zz-connectivity-check.conf ]] ;;
     setting:clipboard-layout) [[ -f "$config_home/hypr/clipboard-layout.lua" ]] ;;
+    setting:bt-keepalive) systemctl --user is-enabled omarchy-addons-bt-keepalive.service >/dev/null 2>&1 ;;
     hardware:fans) [[ -x /usr/local/libexec/omarchy-fan ]] ;;
     hardware:microscope) [[ -x "$local_bin/microscope" ]] ;;
     hardware:printer) lpstat -v HP-SmartTank-580 >/dev/null 2>&1 ;;

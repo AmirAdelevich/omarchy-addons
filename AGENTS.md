@@ -175,7 +175,8 @@ bash -n addons-menu.sh install-all.sh install-plugin.sh check-updates.sh \
         install-mouse.sh install-no-gaps.sh install-sound-boost.sh \
         install-keyboard.sh restore-desktop.sh install-miner.sh miner/*.sh printer/*.sh install-hex.sh \
         install-packages.sh install-imager.sh install-gpu-unlock.sh install-clipboard-layout.sh \
-        install-gui.sh install-hermes-dictation.sh install-hermes-studio.sh packages/foreign-packages/install imager/launcher.sh torgi/install.sh
+        install-gui.sh install-hermes-dictation.sh install-hermes-studio.sh packages/foreign-packages/install imager/launcher.sh torgi/install.sh \
+        install-bt-soundbar-keepalive.sh bt-keepalive/keepalive.sh
 bash addons-menu.sh --list
 bash addons-menu.sh --json | jq -e '.items | length > 0'
 bash addons-menu.sh --run 99     # должен вернуть код 2 и объяснить ошибку
@@ -512,6 +513,34 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
 - Второй демон диктовки (`superwhisper.service`) скрипт не выключает, а только
   предупреждает: две диктовки делят микрофон и хоткеи.
 
+## Bluetooth-колонка не засыпает
+
+- Пункт 314 вызывает `install-bt-soundbar-keepalive.sh` и закрывает две причины,
+  по которым колонка выключается через 10–20 минут: WirePlumber усыпляет
+  бездействующий A2DP-узел через 5 секунд, а цифровая тишина для самой колонки —
+  тоже «нет сигнала».
+- Установщик кладёт правило
+  `~/.config/wireplumber/wireplumber.conf.d/90-bt-keepalive-no-suspend.conf`
+  (`session.suspend-timeout-seconds = 0` для `bluez_card.*` и `bluez_output.*`),
+  помощник `~/.local/bin/omarchy-addons-bt-keepalive`, файл потока
+  `~/.local/share/omarchy-addons/bt-keepalive.wav` и службу
+  `omarchy-addons-bt-keepalive.service`. Исходники — `bt-keepalive/`.
+- Поток — фильтрованный шум −50 dBFS (пик −36 dBFS), готовит
+  `bt-keepalive/generate-wav.py`: с numpy 120 с, без numpy 30 с и чистый python.
+  Тон не использовать (колонка может вырезать его фильтром), цифровую тишину тоже
+  (устройство не считает её сигналом).
+- Пункт не `terminal`: вопросов нет, окно ставит его само. Детектор «поставлено» —
+  `systemctl --user is-enabled omarchy-addons-bt-keepalive.service`.
+- Проверять поток по `pactl list short sink-inputs` (их два: поток приложения и
+  наш), а не через `.monitor` bluez-выхода: монитор отдаёт уже закодированный
+  A2DP-поток и выглядит как широкополосный шум.
+- `pw-cat` в цикле, а не генератор в stdin: `pw-cat` игнорирует SIGTERM, и
+  конвейер `python3 gen | pw-cat` после kill висит навсегда, а цикл по файлу
+  самовосстанавливается.
+- Перезапуск `wireplumber` возвращает Bluetooth-выход в список с задержкой:
+  установщик ждёт его (`wait_for_sinks`), иначе итоговое состояние печатается
+  пустым.
+
 ## Проверка интернета
 
 - Пункт 312 вызывает `install-connectivity-check.sh`: кладёт
@@ -603,6 +632,7 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
 | `plugins.tsv` | Собственные плагины: имя, id, URL репозитория |
 | `install-sound-boost.sh` | Усиление звука с лимитером, `--gain`, `--remove` |
 | `install-bt-audio.sh` | Bluetooth-наушники: A2DP, встроенный микрофон, `--codec`, `--status`, `--remove` |
+| `install-bt-soundbar-keepalive.sh`, `bt-keepalive/` | Bluetooth-колонка не засыпает: поток −50 dBFS, правило WirePlumber, служба, `--status`, `--remove` |
 | `install-connectivity-check.sh` | Проверка интернета: drop-in NetworkManager с адресом 204, `--status`, `--remove` |
 | `install-mouse.sh` | Чувствительность мыши |
 | `install-keyboard.sh` | Переключение раскладки: Left Alt + Left Shift |
