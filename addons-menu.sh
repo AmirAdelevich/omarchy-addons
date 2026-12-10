@@ -159,8 +159,12 @@ run() {
     setting:sound) bash "$repo/install-sound-boost.sh" ;;
     setting:autoscroll) bash "$repo/install-all.sh" autoscroll ;;
     setting:default-browser) bash "$repo/install-all.sh" default-browser ;;
-    setting:trim) bash "$repo/install-runtime-settings.sh" trim ;;
-    setting:runtime-autostart) bash "$repo/install-runtime-settings.sh" autostart ;;
+    setting:trim)
+      if [[ -n ${ADDONS_VALUE:-} ]]; then bash "$repo/install-runtime-settings.sh" trim "$ADDONS_VALUE"
+      else bash "$repo/install-runtime-settings.sh" trim ; fi ;;
+    setting:runtime-autostart)
+      if [[ -n ${ADDONS_VALUE:-} ]]; then bash "$repo/install-runtime-settings.sh" autostart "$ADDONS_VALUE"
+      else bash "$repo/install-runtime-settings.sh" autostart ; fi ;;
     setting:keyboard) bash "$repo/install-keyboard.sh" ;;
     setting:github) bash "$repo/install-github.sh" ;;
     setting:mail) bash "$repo/install-mail.sh" ;;
@@ -173,10 +177,12 @@ run() {
     hardware:printer-status) bash "$repo/printer/status.sh" ;;
     hardware:printer-web) bash "$repo/printer/web.sh" ;;
     hardware:printer-pin)
-      if [[ -s $(printer_pin_file) ]]; then
+      if [[ -n ${ADDONS_VALUE:-} ]]; then
+        bash "$repo/printer/pin.sh" set "$ADDONS_VALUE"
+      elif [[ -s $(printer_pin_file) ]]; then
         bash "$repo/printer/pin.sh" info
       else
-        bash "$repo/printer/pin.sh" set
+        printf 'PIN не задан: введите его в графическом окне или выполните bash printer/pin.sh set <PIN>\n'
       fi
       ;;
     hardware:gpu-unlock) bash "$repo/install-gpu-unlock.sh" ;;
@@ -237,7 +243,7 @@ can_remove() {
 # открывают страницу.
 action_only() {
   case $1 in
-    update:all|hardware:printer-status|hardware:printer-web|hardware:printer-pin|hardware:gpu-unlock-status|program:hermes-studio-status|program:antigravity-bypass-status) return 0 ;;
+    update:all|hardware:printer-status|hardware:printer-web|hardware:printer-pin|hardware:gpu-unlock-status|program:hermes-studio-status|program:antigravity-bypass-status|program:studio-tuning|setting:trim|setting:runtime-autostart) return 0 ;;
   esac
   return 1
 }
@@ -246,9 +252,8 @@ action_only() {
 # графическая оболочка запускает в окне терминала, а не в журнале.
 terminal_only() {
   case $1 in
-    setting:trim|setting:runtime-autostart|setting:github|setting:mail|desktop:snapshot) return 0 ;;
-    # Без PIN пункт спрашивает его в терминале; с PIN — просто печатает справку.
-    hardware:printer-pin) [[ -s $(printer_pin_file) ]] || return 0 ;;
+    # GitHub и почта требуют OAuth и пароль приложения — это терминал.
+    setting:github|setting:mail) return 0 ;;
   esac
   return 1
 }
@@ -367,6 +372,18 @@ json_bool() { if "$@"; then printf 'true'; else printf 'false'; fi; }
 
 json_not_bool() { if "$@"; then printf 'false'; else printf 'true'; fi; }
 
+# Что спросить в графическом окне вместо терминала: PIN принтера или выбор
+# on/off. Пустая строка — пункту ответ не нужен.
+item_value_json() {
+  case $1 in
+    hardware:printer-pin)
+      [[ -s $(printer_pin_file) ]] || printf ', "value": {"label": "PIN принтера", "secret": true, "hint": "8 цифр с наклейки"}'
+      ;;
+    setting:trim) printf ', "value": {"label": "TRIM", "choices": ["status", "on", "off"]}' ;;
+    setting:runtime-autostart) printf ', "value": {"label": "Автозапуск", "choices": ["status", "on", "off"]}' ;;
+  esac
+}
+
 print_json() {
   local i first=1 sec=0
   printf '{\n  "name": "Omarchy Add-ons",\n  "version": "%s",\n  "items": [' "$(json_escape "$version")"
@@ -374,7 +391,7 @@ print_json() {
     (( first )) || printf ','
     first=0
     sec=${items_sec[i]}
-    printf '\n    {"key": "%s", "section": "%s", "label": "%s", "action": "%s", "installable": %s, "removable": %s, "installed": %s, "terminal": %s}' \
+    printf '\n    {"key": "%s", "section": "%s", "label": "%s", "action": "%s", "installable": %s, "removable": %s, "installed": %s, "terminal": %s%s}' \
       "${items_key[i]}" \
       "$(json_escape "${sections[sec]}")" \
       "$(json_escape "${items_label[i]}")" \
@@ -382,7 +399,8 @@ print_json() {
       "$(json_not_bool action_only "${items_action[i]}")" \
       "$(json_bool can_remove "${items_action[i]}")" \
       "$(json_bool item_installed "${items_action[i]}" "${items_key[i]}")" \
-      "$(json_bool terminal_only "${items_action[i]}")"
+      "$(json_bool terminal_only "${items_action[i]}")" \
+      "$(item_value_json "${items_action[i]}")"
   done
   printf '\n  ]\n}\n'
 }
@@ -612,6 +630,19 @@ interactive() {
     printf '\n'
   done
 }
+
+# --value передаёт ответ из графического окна (PIN принтера, on/off для TRIM),
+# чтобы пункт не открывал терминал и не спрашивал в консоли.
+value_arg=""
+args=()
+while (( $# )); do
+  case $1 in
+    --value) value_arg=${2:-}; shift 2 || shift ;;
+    *) args+=("$1"); shift ;;
+  esac
+done
+set -- ${args[@]+"${args[@]}"}
+export ADDONS_VALUE=$value_arg
 
 case "${1:-}" in
   --list) print_menu ;;

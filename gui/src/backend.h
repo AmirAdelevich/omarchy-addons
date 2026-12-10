@@ -57,6 +57,7 @@ public:
     Q_INVOKABLE void removeSelected();
     Q_INVOKABLE void removeItem(const QString &key);
     Q_INVOKABLE void runItem(const QString &key);
+    Q_INVOKABLE void runItemValue(const QString &key, const QString &value);
     Q_INVOKABLE void updateAll();
     Q_INVOKABLE void updateItem(const QString &key);
     Q_INVOKABLE void checkUpdates(bool force = false);
@@ -86,6 +87,9 @@ private:
         bool removable = false;
         bool installed = false;
         bool terminal = false;
+        QString valueLabel;     // графическое окно спрашивает ответ вместо терминала
+        bool valueSecret = false;
+        QStringList valueChoices;
     };
 
     const Item *item(const QString &key) const;

@@ -49,5 +49,8 @@
   "Done": "Done",
   "Failed (code %1)": "Failed (code %1)",
   "Cannot run the menu: %1": "Cannot run the menu: %1",
-  "sudo rejected the password": "sudo rejected the password"
+  "sudo rejected the password": "sudo rejected the password",
+  "OK": "OK",
+  "Cancel": "Cancel",
+  "Value": "Value"
 }

@@ -55,5 +55,8 @@
   "Done": "Готово",
   "Failed (code %1)": "Ошибка (код %1)",
   "Cannot run the menu: %1": "Не удалось запустить меню: %1",
-  "sudo rejected the password": "sudo не принял пароль"
+  "sudo rejected the password": "sudo не принял пароль",
+  "OK": "ОК",
+  "Cancel": "Отмена",
+  "Value": "Значение"
 }

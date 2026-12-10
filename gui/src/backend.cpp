@@ -129,6 +129,11 @@ void Backend::loadMenu(const QByteArray &json) {
         entry.removable = object.value("removable").toBool();
         entry.installed = object.value("installed").toBool();
         entry.terminal = object.value("terminal").toBool();
+        const QJsonObject spec = object.value("value").toObject();
+        entry.valueLabel = spec.value("label").toString();
+        entry.valueSecret = spec.value("secret").toBool();
+        for (const QJsonValue &choice : spec.value("choices").toArray())
+            entry.valueChoices.append(choice.toString());
         if (!entry.key.isEmpty())
             items.append(entry);
     }
@@ -136,7 +141,8 @@ void Backend::loadMenu(const QByteArray &json) {
 
     QSet<QString> selected;
     for (const QString &key : m_selected)
-        if (const Item *entry = item(key); entry && entry->installable && !entry->terminal)
+        if (const Item *entry = item(key); entry && entry->installable && !entry->terminal
+                && entry->valueLabel.isEmpty())
             selected.insert(key);
     m_selected = selected;
 
@@ -168,6 +174,9 @@ void Backend::rebuildRows() {
         row.insert("removable", entry.removable);
         row.insert("installed", entry.installed);
         row.insert("terminal", entry.terminal);
+        row.insert("valueLabel", entry.valueLabel);
+        row.insert("valueSecret", entry.valueSecret);
+        row.insert("valueChoices", entry.valueChoices);
         row.insert("actionOnly", !entry.installable);
         row.insert("update", entry.action == "update:all");
         row.insert("updateAvailable", m_updateReasons.contains(entry.key));
@@ -247,6 +256,13 @@ void Backend::runItem(const QString &key) {
         return;
     }
     runMenu({"--run", key}, tr("Running…"));
+}
+
+void Backend::runItemValue(const QString &key, const QString &value) {
+    const Item *entry = item(key);
+    if (!entry || entry->valueLabel.isEmpty())
+        return;
+    runMenu({"--run", key, "--value", value}, tr("Running…"));
 }
 
 void Backend::updateAll() {

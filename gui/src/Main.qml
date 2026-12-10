@@ -82,6 +82,15 @@ ApplicationWindow {
         removeDialog.open()
     }
 
+    function askValue(key, label, secret, choices) {
+        valueDialog.itemKey = key
+        valueDialog.title = label
+        valueDialog.secret = secret === true
+        valueDialog.choices = choices || []
+        valueField.text = ""
+        valueDialog.open()
+    }
+
     function askRemoveSelected() {
         removeDialog.pendingKeys = []
         removeDialog.pendingLabel = ""
@@ -408,7 +417,10 @@ ApplicationWindow {
                                 text: qsTr("Run")
                                 small: true
                                 enabled: !backend.busy
-                                onClicked: backend.runItem(modelData.key)
+                                onClicked: modelData.valueLabel
+                                           ? win.askValue(modelData.key, modelData.valueLabel,
+                                                          modelData.valueSecret, modelData.valueChoices)
+                                           : backend.runItem(modelData.key)
                             }
 
                             Btn {
@@ -416,7 +428,10 @@ ApplicationWindow {
                                 text: qsTr("In terminal")
                                 small: true
                                 enabled: !backend.busy
-                                onClicked: backend.runItem(modelData.key)
+                                onClicked: modelData.valueLabel
+                                           ? win.askValue(modelData.key, modelData.valueLabel,
+                                                          modelData.valueSecret, modelData.valueChoices)
+                                           : backend.runItem(modelData.key)
                             }
 
                             Btn {
@@ -604,6 +619,84 @@ ApplicationWindow {
             text: removeDialog.pendingKeys.length === 1
                   ? qsTr("Remove %1?").arg(removeDialog.pendingLabel)
                   : qsTr("Remove these items?")
+        }
+    }
+
+
+    // Пункты, которым нужен ответ (PIN принтера, on/off для TRIM): окно
+    // спрашивает его само, чтобы не открывать терминал.
+    Dialog {
+        id: valueDialog
+        objectName: "valueDialog"
+        anchors.centerIn: Overlay.overlay
+        width: 360
+        modal: true
+        padding: 16
+        property string itemKey: ""
+        property bool secret: false
+        property var choices: []
+        Material.roundedScale: theme.radius
+        background: Rectangle {
+            color: theme.background
+            border.color: win.hairline
+            radius: win.radius
+        }
+        onClosed: valueField.text = ""
+
+        function submit(text) {
+            const v = (text === undefined || text === null) ? valueField.text : String(text)
+            if (v === "")
+                return
+            backend.runItemValue(itemKey, v)
+            close()
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 8
+
+            TextField {
+                id: valueField
+                Layout.fillWidth: true
+                visible: valueDialog.choices.length === 0
+                echoMode: valueDialog.secret ? TextInput.Password : TextInput.Normal
+                placeholderText: qsTr("Value")
+                onAccepted: valueDialog.submit()
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                visible: valueDialog.choices.length > 0
+                Repeater {
+                    model: valueDialog.choices
+                    delegate: Btn {
+                        text: modelData
+                        small: true
+                        primary: modelData === "on"
+                        onClicked: valueDialog.submit(modelData)
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                Item { Layout.fillWidth: true }
+                Btn {
+                    text: qsTr("Cancel")
+                    small: true
+                    onClicked: valueDialog.close()
+                }
+                Btn {
+                    text: qsTr("OK")
+                    small: true
+                    primary: true
+                    visible: valueDialog.choices.length === 0
+                    enabled: valueField.text !== ""
+                    onClicked: valueDialog.submit()
+                }
+            }
         }
     }
 
