@@ -72,8 +72,14 @@ status() {
 
 case "${1:-}" in
   set)
-    [[ -n ${2:-} ]] || die 'Укажи PIN: bash printer/pin.sh set <PIN>'
-    save "$2"
+    pin=${2:-}
+    if [[ -z $pin ]]; then
+      [[ -t 0 ]] || die 'Укажи PIN: bash printer/pin.sh set <PIN>'
+      printf 'PIN с наклейки принтера (только цифры, ввод скрыт): ' >&2
+      read -r -s pin
+      printf '\n' >&2
+    fi
+    save "$pin"
     ;;
   status|'') status ;;
   info) info ;;

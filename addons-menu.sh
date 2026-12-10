@@ -45,6 +45,28 @@ item() {
   items_key+=("$((current + 1))${n}")
 }
 
+# PIN принтера для подписи в списке: читается только локальный файл с правами
+# 600, в репозиторий PIN не попадает. Подпись показывает его сразу, без
+# терминала и без запуска пункта.
+printer_pin_file() { printf '%s' "${XDG_CONFIG_HOME:-$HOME/.config}/omarchy-addons/printer-pin"; }
+printer_pin() { [[ -s $(printer_pin_file) ]] && tr -d '\n' < "$(printer_pin_file)"; }
+printer_host() {
+  LC_ALL=C lpstat -v HP-SmartTank-580 2>/dev/null |
+    sed -n 's/^device for .*: [a-z]*:\/\///p' | sed 's#/.*##; s#:.*##'
+}
+printer_label() {
+  local pin host label='Принтер: PIN и адрес для входа'
+  pin=$(printer_pin || true)
+  host=$(printer_host || true)
+  if [[ -n $pin ]]; then
+    label="Принтер: PIN $pin"
+    [[ -n $host ]] && label="$label · $host"
+  elif [[ -n $host ]]; then
+    label="Принтер: PIN не задан · $host"
+  fi
+  printf '%s' "$label"
+}
+
 # 1. ПРОГРАММЫ
 section "ПРОГРАММЫ"
 item "Google Chrome" "program:chrome"
@@ -107,7 +129,7 @@ item "Микроскоп H1600: просмотр, запись, фото, нас
 item "Принтер HP Smart Tank 580: печать и сканирование" "hardware:printer"
 item "Принтер: очередь, задания, чернила, сканер" "hardware:printer-status"
 item "Принтер: открыть веб-интерфейс" "hardware:printer-web"
-item "Принтер: PIN и адрес для входа" "hardware:printer-pin"
+item "$(printer_label)" "hardware:printer-pin"
 item "Разлочка видеокарты: полные тензорные ядра (gpu_unlock)" "hardware:gpu-unlock"
 item "Разлочка видеокарты: проверка состояния и замер" "hardware:gpu-unlock-status"
 
@@ -150,7 +172,13 @@ run() {
     hardware:printer) bash "$repo/printer/install.sh" ;;
     hardware:printer-status) bash "$repo/printer/status.sh" ;;
     hardware:printer-web) bash "$repo/printer/web.sh" ;;
-    hardware:printer-pin) bash "$repo/printer/pin.sh" info ;;
+    hardware:printer-pin)
+      if [[ -s $(printer_pin_file) ]]; then
+        bash "$repo/printer/pin.sh" info
+      else
+        bash "$repo/printer/pin.sh" set
+      fi
+      ;;
     hardware:gpu-unlock) bash "$repo/install-gpu-unlock.sh" ;;
     hardware:gpu-unlock-status) bash "$repo/install-gpu-unlock.sh" --status --bench ;;
     desktop:snapshot) bash "$repo/restore-desktop.sh" --packages --keep-addons-widget --keep-input-and-gaps ;;
@@ -219,6 +247,8 @@ action_only() {
 terminal_only() {
   case $1 in
     setting:trim|setting:runtime-autostart|setting:github|setting:mail|desktop:snapshot) return 0 ;;
+    # Без PIN пункт спрашивает его в терминале; с PIN — просто печатает справку.
+    hardware:printer-pin) [[ -s $(printer_pin_file) ]] || return 0 ;;
   esac
   return 1
 }
