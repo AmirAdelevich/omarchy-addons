@@ -169,7 +169,7 @@ bash -n addons-menu.sh install-all.sh install-plugin.sh check-updates.sh \
         install-mouse.sh install-no-gaps.sh install-sound-boost.sh \
         install-keyboard.sh restore-desktop.sh install-miner.sh miner/*.sh printer/*.sh install-hex.sh \
         install-packages.sh install-imager.sh install-gpu-unlock.sh install-clipboard-layout.sh \
-        install-gui.sh install-hermes-dictation.sh install-hermes-studio.sh packages/foreign-packages/install imager/launcher.sh torgi/install.sh \
+        install-gui.sh install-hermes-dictation.sh install-hermes-studio.sh packages/foreign-packages/install imager/launcher.sh torgi/install.sh konvert/install.sh \
         install-bt-soundbar-keepalive.sh bt-keepalive/keepalive.sh
 bash addons-menu.sh --list
 bash addons-menu.sh --json | jq -e '.items | length > 0'

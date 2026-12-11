@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Конверт C5
+Comment=Бланк C6 (PDF) → лист A4 с лицом C5: распечатать, вырезать, наклеить
+Exec=%h/.local/bin/konvert --gui %F
+Icon=konvert
+Terminal=false
+Categories=Office;
+Keywords=конверт;c5;c6;a4;pdf;почта;бланк;
+MimeType=application/pdf;
+StartupWMClass=ru.omarchy.Konvert
