@@ -18,8 +18,11 @@ usage() {
 
 Что делает обновление:
   1. обновляет сам аддон из GitHub (пункты меню и установщики);
-  2. заново запускает установщики только тех пунктов, которые поставлены
-     отсюда и всё ещё стоят: программы, плагины, оборудование.
+  2. если у поставленных отсюда программ есть обновление пакета, запускает
+     `omarchy update -y` (-Syu, AUR, миграции): по одному пакеты в Arch
+     не обновляют, а повторный запуск установщика их не обновляет вовсе;
+  3. заново запускает установщики только тех пунктов, которые поставлены
+     отсюда и всё ещё стоят: плагины, оборудование, настройки программ.
 
 Установщики идемпотентны: повторный запуск обновляет программу или плагин и
 ничего не ломает. Пароль sudo спрашивается один раз, если он нужен.
@@ -97,6 +100,54 @@ update_self() {
   fi
 }
 
+# Что из поставленного отсюда ждёт обновления пакета: «ключ<TAB>пакеты».
+# Проверка свежая (--refresh): кэш десятиминутной давности тут соврёт.
+pending_item_packages() {
+  bash "$repo/check-updates.sh" --json --refresh 2>/dev/null |
+    python3 -c '
+import json, sys
+try:
+    data = json.load(sys.stdin)
+except ValueError:
+    raise SystemExit(0)
+for item in data.get("items", []):
+    packages = item.get("packages") or []
+    if packages:
+        print(item.get("key", "") + "\t" + " ".join(packages))
+'
+}
+
+# Пакеты обновляет только система: в Arch обновлять по одному пакету нельзя —
+# это частичное обновление, и после него ломается следующий pacman. Повторный
+# запуск установщика (как для плагинов и настроек) пакет не обновляет: они
+# ставят через `--needed`, а база pacman без -Sy остаётся старой, поэтому
+# список «есть обновление пакета» не менялся никогда. omarchy update делает
+# -Syu, обновляет AUR-пакеты и проводит миграции Omarchy.
+update_packages() {
+  local listing key list pkg
+  local -a packages=() keys=()
+  listing=$(pending_item_packages)
+  [[ -n $listing ]] || return 0
+  while IFS=$'\t' read -r key list; do
+    [[ -n $key ]] || continue
+    keys+=("$key")
+    for pkg in $list; do
+      packages+=("$pkg")
+    done
+  done <<<"$listing"
+  ((${#packages[@]})) || return 0
+
+  printf '\n=== Пакеты (%s) ===\n' "${keys[*]}"
+  printf 'Обновляю: %s\n' "${packages[*]}"
+  printf 'Одному pacman -S --needed их не обновить: без -Sy база старее пакетов, а обновлять по одному в Arch нельзя. Запускаю omarchy update -y.\n'
+  if command -v omarchy >/dev/null 2>&1 && omarchy update -y; then
+    printf 'Пакеты обновлены.\n'
+  else
+    printf 'Обновление пакетов не прошло: повтори `omarchy update`.\n' >&2
+    return 1
+  fi
+}
+
 update_items() {
   local failed=() updated=0 key action label row
   printf '\n=== 2/2 Программы, плагины и оборудование отсюда ===\n'
@@ -127,11 +178,17 @@ update_items() {
 }
 
 update_all() {
+  local failed=0
   update_self
-  update_items
+  update_packages || failed=1
+  update_items || failed=1
   printf '\n=== Готово ===\n'
   printf 'Аддон: %s\n' "$(installed_version)"
-  printf 'Повторить проверку: bash update-all.sh status\n'
+  # Итог — свежая проверка без кэша: иначе окно и человек видят список,
+  # посчитанный до обновления, и кажется, что ничего не изменилось.
+  printf '\n'
+  bash "$repo/check-updates.sh" || true
+  ((failed == 0)) || return 1
 }
 
 main() {

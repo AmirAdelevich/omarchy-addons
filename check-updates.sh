@@ -105,9 +105,23 @@ pending_packages() {
   rm -f -- "$pending"
 }
 
+json_packages() {
+  local out="" pkg
+  for pkg in $1; do
+    out+="${out:+, }\"$(json_escape "$pkg")\""
+  done
+  printf '[%s]' "$out"
+}
+
+# Отпечаток базы pacman: после `omarchy update` (и любой установки пакета)
+# кэш десятиминутной давности уже врёт — в нём старый список обновлений.
+pacman_stamp() {
+  stat -c %Y /var/lib/pacman/local 2>/dev/null || printf '0'
+}
+
 compute() {
   local local_version remote addon_update=0 key action label name id dir ahead pkg
-  local -a keys=() labels=() reasons=()
+  local -a keys=() labels=() reasons=() pkgs=()
   local pending
   pending=$(pending_packages)
 
@@ -128,6 +142,7 @@ compute() {
           keys+=("$key")
           labels+=("$label")
           reasons+=("отстаёт на $ahead")
+          pkgs+=("")
         fi
         ;;
       *)
@@ -141,6 +156,7 @@ compute() {
           keys+=("$key")
           labels+=("$label")
           reasons+=("обновление пакета: $found")
+          pkgs+=("$found")
         fi
         ;;
     esac
@@ -156,11 +172,13 @@ compute() {
       for i in "${!keys[@]}"; do
         ((first)) || printf ','
         first=0
-        printf '\n    {"key": "%s", "label": "%s", "reason": "%s"}' \
-          "$(json_escape "${keys[i]}")" "$(json_escape "${labels[i]}")" "$(json_escape "${reasons[i]}")"
+        printf '\n    {"key": "%s", "label": "%s", "reason": "%s", "packages": %s}' \
+          "$(json_escape "${keys[i]}")" "$(json_escape "${labels[i]}")" "$(json_escape "${reasons[i]}")" \
+          "$(json_packages "${pkgs[i]}")"
       done
       printf '\n  ],\n  "total": %s\n}\n' "$total"
     } >"$cache_file.tmp" && mv -- "$cache_file.tmp" "$cache_file"
+    pacman_stamp >"$cache_file.stamp" 2>/dev/null || true
     cat "$cache_file"
   else
     printf 'Аддон:    установлен %s, на GitHub %s' "$local_version" "$remote"
@@ -183,7 +201,8 @@ compute() {
 
 if ((json && !force)) && [[ -f $cache_file ]]; then
   age=$(( $(date +%s) - $(stat -c %Y "$cache_file" 2>/dev/null || echo 0) ))
-  if ((age >= 0 && age < 600)); then
+  cached_stamp=$(cat "$cache_file.stamp" 2>/dev/null || printf '')
+  if ((age >= 0 && age < 600)) && [[ $cached_stamp == "$(pacman_stamp)" ]]; then
     cat "$cache_file"
     exit 0
   fi
