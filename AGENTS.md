@@ -98,6 +98,16 @@
   `o.window("^omarchy-addons$", { float = true, center = true, size = { 540, 420 } })`
   (с копией файла и `hyprctl reload`), `--remove` убирает его. Без правила
   окно всё равно открывается 540×420, но Hyprland может его затайлить.
+- Место окна помнит обёртка `gui/launcher.sh`, а не приложение: Wayland
+  запрещает клиенту ставить себя по координатам, а правило с `center` центрует
+  окно при каждом открытии — сдвинутое окно при следующем запуске уезжало
+  наверх. Поэтому `cmake --install` кладёт бинарник, установщик переименовывает
+  его в `~/.local/bin/omarchy-addons.bin` и ставит на имя `omarchy-addons`
+  обёртку. Обёртка опрашивает `hyprctl clients -j`, двигает окно через
+  `hl.dsp.window.move({x,y,window="address:…"})` и пишет координаты в
+  `~/.local/state/omarchy-addons/window-position`; место за краем монитора
+  игнорируется, иначе окно открылось бы вне экрана. `--status` сравнивает
+  свежесть по `.bin`, `--remove` удаляет оба файла.
 - Окно берёт список из `addons-menu.sh --json` и запускает те же
   `--install`/`--remove`; своей логики установки в C++ быть не должно.
 - Пароль sudo проверяется один раз (`sudo -k`, затем `sudo -A -v` с
@@ -176,7 +186,7 @@ bash -n addons-menu.sh install-all.sh install-plugin.sh check-updates.sh \
         install-keyboard.sh restore-desktop.sh install-miner.sh miner/*.sh printer/*.sh install-hex.sh \
         install-packages.sh install-imager.sh install-gpu-unlock.sh install-clipboard-layout.sh \
         install-gui.sh install-hermes-dictation.sh install-hermes-studio.sh packages/foreign-packages/install imager/launcher.sh torgi/install.sh \
-        install-bt-soundbar-keepalive.sh bt-keepalive/keepalive.sh
+        install-bt-soundbar-keepalive.sh bt-keepalive/keepalive.sh gui/launcher.sh
 bash addons-menu.sh --list
 bash addons-menu.sh --json | jq -e '.items | length > 0'
 bash addons-menu.sh --run 99     # должен вернуть код 2 и объяснить ошибку
@@ -626,6 +636,7 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
 | `check-updates.sh` | Что можно обновить: аддон, плагины, пакеты; `--json`, кэш, `--refresh` |
 | `install-gui.sh` | Сборка и установка графического окна в `~/.local`, `--remove`, `--status` |
 | `gui/` | Qt Quick приложение: список, пароль sudo, пакетные установка и удаление |
+| `gui/launcher.sh` | Обёртка `omarchy-addons`: помнит место окна и возвращает его туда при следующем запуске |
 | `install-all.sh` | Программы по компонентам |
 | `install-miner.sh`, `miner/` | Установщик и профиль SRBMiner для Kryptex |
 | `install-plugin.sh` | Плагины `fans`, `pulse`, `hiddify`: установка, включение, панель |
