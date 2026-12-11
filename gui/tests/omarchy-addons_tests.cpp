@@ -473,6 +473,68 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }
+
+    // Модель пересобирается после проверки обновлений и после установки.
+    // Пересборка — это сброс модели, и без сохранения позиции список прыгает
+    // на первый блок: именно на это жаловались, «список уезжает наверх».
+    void windowKeepsTheListWhereTheReaderLeftIt() {
+        QTemporaryDir dir;
+        QVERIFY(!fakeMenu(dir.path()).isEmpty());
+        QVERIFY(!fakeSudo(dir.path()).isEmpty());
+
+        const auto menu = [](int extra) {
+            QString items;
+            for (int i = 1; i <= 40 + extra; ++i) {
+                const QString section = i <= 20 ? QStringLiteral("ПРОГРАММЫ") : QStringLiteral("НАСТРОЙКИ");
+                items += QStringLiteral(
+                             "    {\"key\": \"%1\", \"section\": \"%2\", \"label\": \"Пункт %1\","
+                             " \"action\": \"program:p%1\", \"installable\": true,"
+                             " \"removable\": true, \"installed\": false, \"terminal\": false},\n")
+                             .arg(i)
+                             .arg(section);
+            }
+            items.chop(2); // последняя запятая не нужна: JSON без неё
+            return QByteArray("{\n  \"name\": \"Omarchy Add-ons\", \"version\": \"9.9.9\",\n  \"items\": [\n")
+                + items.toUtf8() + "\n  ]\n}";
+        };
+        QVERIFY(write(dir.path() + "/menu.json", menu(0)));
+
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        Backend backend(dir.path(), dir.path() + "/sudo");
+        QTRY_VERIFY(!backend.rows().isEmpty());
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+
+        auto *list = item(window->contentItem(), "list");
+        QVERIFY(list);
+        QTRY_VERIFY(list->property("contentHeight").toReal() > list->property("height").toReal() + 400);
+
+        const qreal position = 300;
+        list->setProperty("contentY", position);
+        QTRY_COMPARE(qRound(list->property("contentY").toReal()), qRound(position));
+
+        // Новый пункт в меню: окно перечитывает список и пересобирает модель.
+        const int before = backend.rows().size();
+        QVERIFY(write(dir.path() + "/menu.json", menu(1)));
+        backend.refresh();
+        QTRY_VERIFY(backend.rows().size() > before);
+        QTRY_VERIFY2(qAbs(list->property("contentY").toReal() - position) < 1,
+                     qPrintable(QStringLiteral("list jumped to %1 instead of %2")
+                                    .arg(list->property("contentY").toReal())
+                                    .arg(position)));
+
+        QCoreApplication::removeTranslator(&translator);
+    }
 };
 
 QTEST_MAIN(OmarchyAddOnsTests)

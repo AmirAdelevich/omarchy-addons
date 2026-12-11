@@ -110,34 +110,6 @@
   `o.window("^omarchy-addons$", { float = true, center = true, size = { 540, 420 } })`
   (с копией файла и `hyprctl reload`), `--remove` убирает его. Без правила
   окно всё равно открывается 540×420, но Hyprland может его затайлить.
-- Место окна помнит обёртка `gui/launcher.sh`, а не приложение: Wayland
-  запрещает клиенту ставить себя по координатам, а правило с `center` центрует
-  окно при каждом открытии — сдвинутое окно при следующем запуске уезжало
-  наверх. Поэтому `cmake --install` кладёт бинарник, установщик переименовывает
-  его в `~/.local/bin/omarchy-addons.bin` и ставит на имя `omarchy-addons`
-  обёртку. Обёртка опрашивает `hyprctl clients -j`, двигает окно через
-  `hl.dsp.window.move({x,y,window="address:…"})` и пишет координаты в
-  `~/.local/state/omarchy-addons/window-position`; место за краем монитора
-  игнорируется, иначе окно открылось бы вне экрана. `--status` сравнивает
-  свежесть по `.bin`, `--remove` удаляет оба файла.
-- Окно берёт список из `addons-menu.sh --json` и запускает те же
-  `--install`/`--remove`; своей логики установки в C++ быть не должно.
-- Пароль sudo проверяется один раз (`sudo -k`, затем `sudo -A -v` с
-  askpass-помощником) и живёт только в памяти окна. Установщикам он
-  передаётся через `SUDO_ASKPASS` и `SUDO_ASKPASS_REQUIRE=force`; файл
-  пароля и helper лежат в `$XDG_RUNTIME_DIR` с правами 600/700 и удаляются
-  после операции. На диск пароль не сохраняется.
-- В окне у пункта с `installed && removable` есть «Удалить»; выделенные
-  пункты удаляются пакетно. Пункты `terminal` открываются в терминале.
-- После загрузки списка окно запускает `check-updates.sh --json` и
-  показывает баннер «Доступно обновление» с кнопкой «Обновить сейчас»,
-  а у пунктов — «есть обновление» и «Обновить». Проверка ничего не ставит
-  и не просит пароль; после установки или удаления она повторяется мимо
-  кэша.
-- После правки `gui/` — `cd gui && bin/test`, затем посмотреть окно:
-  `omarchy agent look app -- ./gui/build/omarchy-addons` (с
-  `OMARCHY_ADDONS_DIR` на рабочую копию). Каталоги `en.json` и `ru.json`
-  обязаны покрывать все `qsTr`/`tr`.
 
 ## Установщики
 
@@ -198,7 +170,7 @@ bash -n addons-menu.sh install-all.sh install-plugin.sh check-updates.sh \
         install-keyboard.sh restore-desktop.sh install-miner.sh miner/*.sh printer/*.sh install-hex.sh \
         install-packages.sh install-imager.sh install-gpu-unlock.sh install-clipboard-layout.sh \
         install-gui.sh install-hermes-dictation.sh install-hermes-studio.sh packages/foreign-packages/install imager/launcher.sh torgi/install.sh \
-        install-bt-soundbar-keepalive.sh bt-keepalive/keepalive.sh gui/launcher.sh
+        install-bt-soundbar-keepalive.sh bt-keepalive/keepalive.sh
 bash addons-menu.sh --list
 bash addons-menu.sh --json | jq -e '.items | length > 0'
 bash addons-menu.sh --run 99     # должен вернуть код 2 и объяснить ошибку
@@ -648,7 +620,6 @@ bash addons-menu.sh --run 99     # должен вернуть код 2 и об�
 | `check-updates.sh` | Что можно обновить: аддон, плагины, пакеты; `--json`, кэш, `--refresh` |
 | `install-gui.sh` | Сборка и установка графического окна в `~/.local`, `--remove`, `--status` |
 | `gui/` | Qt Quick приложение: список, пароль sudo, пакетные установка и удаление |
-| `gui/launcher.sh` | Обёртка `omarchy-addons`: помнит место окна и возвращает его туда при следующем запуске |
 | `install-all.sh` | Программы по компонентам |
 | `install-miner.sh`, `miner/` | Установщик и профиль SRBMiner для Kryptex |
 | `install-plugin.sh` | Плагины `fans`, `pulse`, `hiddify`: установка, включение, панель |

@@ -113,10 +113,16 @@ ApplicationWindow {
                 passwordField.text = ""
             }
         }
-        // The list is rebuilt when installed state or updates arrive; keep the
-        // reader where they were instead of jumping to the first section.
+        // Список пересобирается, когда приходят установленные состояния и
+        // обновления. Читателя надо оставить там, где он был, а не бросать на
+        // первый блок. Позицию запоминаем ДО пересборки: сигнал rowsChanged
+        // приходит уже после сброса модели, и contentY к этому моменту — 0.
+        property real keptContentY: 0
+        function onRowsAboutToChange() {
+            keptContentY = list.contentY
+        }
         function onRowsChanged() {
-            const y = list.contentY
+            const y = keptContentY
             Qt.callLater(function() {
                 const limit = Math.max(0, list.contentHeight - list.height)
                 list.contentY = Math.min(y, limit)

@@ -23,7 +23,6 @@ EOF
 say() { printf '%s\n' "$*"; }
 
 installed_binary="$HOME/.local/bin/omarchy-addons"
-installed_app="$HOME/.local/bin/omarchy-addons.bin"
 hypr_config="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.lua"
 rule_comment='-- Окно аддонов: компактное, по центру, поверх плиточных окон.'
 rule_line='o.window("^omarchy-addons$", { float = true, center = true, size = { 540, 420 } })'
@@ -93,7 +92,7 @@ case "${1:-}" in
       done < "$build_dir/install_manifest.txt"
       rm -f -- "$build_dir/install_manifest.txt"
     fi
-    rm -f -- "$installed_binary" "$installed_app" "$HOME/.local/share/applications/omarchy-addons.desktop" \
+    rm -f -- "$installed_binary" "$HOME/.local/share/applications/omarchy-addons.desktop" \
       "$HOME/.local/share/icons/hicolor/scalable/apps/omarchy-addons.svg"
     remove_window_rule
     command -v update-desktop-database >/dev/null 2>&1 &&
@@ -106,26 +105,19 @@ case "${1:-}" in
     exit 0
     ;;
   --status)
-    if [[ -x $installed_binary && -x $installed_app ]]; then
-      say "Установлено: $installed_binary (обёртка места) и $installed_app"
+    if [[ -x $installed_binary ]]; then
+      say "Установлено: $installed_binary"
       [[ -x $build_dir/omarchy-addons ]] && say "Сборка: $build_dir"
       ver=$(sed -n 's/^[[:space:]]*"version": "\([^"]*\)",$/\1/p' "$repo_dir/manifest.json" | head -n 1)
       [[ -n $ver ]] && say "Аддон: $ver"
       # Свежесть сборки: бинарь — не пакет, сам аддон его не обновляет.
       newer=$(find "$gui_dir/src" "$gui_dir/CMakeLists.txt" "$gui_dir/share" \
-        -newer "$installed_app" -print -quit 2>/dev/null || true)
+        -newer "$installed_binary" -print -quit 2>/dev/null || true)
       if [[ -n $newer ]]; then
         say "Собрано раньше исходников ($newer) — запусти установку, чтобы обновить."
       else
         say 'Собрано из текущих исходников.'
       fi
-      if [[ -s ${XDG_STATE_HOME:-$HOME/.local/state}/omarchy-addons/window-position ]]; then
-        say "Место окна: $(tr -d '\n' <"${XDG_STATE_HOME:-$HOME/.local/state}/omarchy-addons/window-position")"
-      else
-        say 'Место окна: ещё не запомнено (первое открытие — по центру).'
-      fi
-    elif [[ -x $installed_app ]]; then
-      say "Установлено без обёртки: $installed_app — запусти установку, чтобы окно помнило место."
     else
       say 'Графическое приложение не установлено.'
       say 'Без него бар открывает терминальное меню (BarWidget проверяет omarchy-addons в PATH).'
@@ -188,12 +180,6 @@ fi
 say "Ставлю в $prefix"
 cmake --install "$build_dir" --prefix "$prefix"
 
-# Бинарь уезжает под именем omarchy-addons.bin, а по имени omarchy-addons
-# встаёт обёртка: Wayland не даёт приложению ставить себя по координатам,
-# поэтому место окна запоминает именно она.
-mv -f -- "$installed_binary" "$installed_app"
-install -m 0755 "$gui_dir/launcher.sh" "$installed_binary"
-
 command -v update-desktop-database >/dev/null 2>&1 &&
   update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
 
@@ -205,5 +191,4 @@ bash "$repo_dir/addons-menu.sh" --adopt >/dev/null 2>&1 || true
 
 say
 say "Готово: $installed_binary"
-say 'Окно открывается по центру поверх других, 540×420, и помнит место: сдвинул — там и откроется в следующий раз.'
-say 'Пункт 113 пересобирает его вместе с аддоном.'
+say 'Окно открывается по центру поверх других, 540×420. Пункт 113 пересобирает его вместе с аддоном.'

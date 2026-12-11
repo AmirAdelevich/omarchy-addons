@@ -154,6 +154,9 @@ void Backend::loadMenu(const QByteArray &json) {
 }
 
 void Backend::rebuildRows() {
+    // Модель в QML пересоздаётся, а с ней сбрасывается прокрутка: окно
+    // запоминает позицию по этому сигналу и возвращает её после.
+    emit rowsAboutToChange();
     m_rows.clear();
     QString section;
     for (const Item &entry : m_items) {

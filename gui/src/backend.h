@@ -67,6 +67,9 @@ public:
     Q_INVOKABLE void clearLog();
 
 signals:
+    // Приходит до пересборки модели: строка «rows» сбрасывает ListView,
+    // и позицию списка надо запомнить ещё до этого момента.
+    void rowsAboutToChange();
     void rowsChanged();
     void selectionChanged();
     void busyChanged();
