@@ -146,7 +146,10 @@ class Window(Adw.ApplicationWindow):
 
         self.status = Gtk.Label(xalign=0, wrap=True)
         self.status.add_css_class("dim")
-        self.status.set_label("Печатать A4 в альбомной ориентации, масштаб 100 %.")
+        self.status.set_label(
+            "Печатать A4, масштаб 100 %. На листе серая линия реза и линейка 100 мм: "
+            "если она вышла длиннее — печать масштабирована."
+        )
 
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16, margin_top=18,
                        margin_bottom=18, margin_start=18, margin_end=18)
@@ -232,7 +235,7 @@ class Window(Adw.ApplicationWindow):
             notes.append(f"Исходник не из A-серии — геометрия растянута на {r['distortion_pct']:.1f} %.")
         if r["extra_pages_ignored"]:
             notes.append(f"В файле ещё {r['extra_pages_ignored']} стр. — взята первая.")
-        notes.append("Печать A4, альбомная, 100 % — не «по размеру страницы».")
+        notes.append("Печать A4, 100 % — не «по размеру страницы»; на листе есть линейка 100 мм для проверки.")
         self.status.set_label(" ".join(notes))
         self.pick_btn.set_label("Ещё файл…")
         return False

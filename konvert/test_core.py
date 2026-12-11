@@ -106,6 +106,19 @@ class CoreTest(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             core.build(self.dir / "нет-такого.pdf")
 
+    def test_cut_line_and_control_ruler_present(self):
+        """Линию реза видно на белом листе, а линейка 100 мм ловит масштабирование."""
+        src = make_pdf(self.dir / "blank.pdf", 162, 114)
+        out = core.build(src, dest_dir=self.dir)
+        with fitz.open(out["out"]) as d:
+            text = d[0].get_text()
+            self.assertIn("100", text, "нет контрольной линейки")
+            self.assertIn("масштаб 100", text.replace("\n", " "))
+            face_pt = 229 * MM
+            spans = [dr for dr in d[0].get_drawings()
+                     if abs(dr["rect"].width - face_pt) < 0.5 and abs(dr["rect"].height) < 2]
+            self.assertTrue(spans, "нет сплошной линии реза по верхнему/нижнему краю")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
