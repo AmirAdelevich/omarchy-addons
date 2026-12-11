@@ -55,18 +55,24 @@ pid=$!
 
 restored=0
 last=""
+# Пока окна нет — опрос частый, чтобы вернуть место раньше, чем бросок в центр
+# станет заметен; когда окно нашлось, хватает 0,5 с, а hyprctl в простое не
+# дёргается лишний раз.
+delay=0.05
+deadline=$((SECONDS + 10))
 while kill -0 "$pid" 2>/dev/null; do
   if line=$(window_info) && [[ -n $line ]]; then
     read -r x y address <<<"$line"
     if ((!restored)); then
       restore_position "$address"
       restored=1
+      delay=0.5
     fi
     last="$x $y"
+  elif ((!restored && SECONDS > deadline)); then
+    delay=0.5
   fi
-  # 0,3 с: окно появляется за один-два опроса, а лишние вызовы hyprctl в
-  # простое не нужны — оно не двигается само.
-  sleep 0.3
+  sleep "$delay"
 done
 
 if [[ -n $last ]]; then
